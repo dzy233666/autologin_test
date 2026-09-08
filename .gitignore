@@ -1,0 +1,9 @@
+# ===== 个人账号 / 敏感文件：绝不能提交 =====
+config.json
+wxxy-login.log
+.monitor.stop
+
+# ===== 系统 / 编辑器 =====
+Thumbs.db
+Desktop.ini
+*.tmp
