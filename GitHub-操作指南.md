@@ -148,9 +148,10 @@ git reset --soft HEAD~1    # 撤销最近一次本地 commit，但保留其改�
 
 ---
 
-## 7. 本仓库初始化记录
+## 7. 本仓库初始化记录（已完成首次发布）
 
-- 目录：`C:\Users\17103\Desktop\校园网自动登录脚本windows版`
-- 已：`git init`（分支 `main`）+ 首次 `commit`
-- 待办：网页建空仓库 → `git remote add origin <你的地址>` → `git push -u origin main`
-- 以 `git status` / `git log --oneline` 实际输出为准
+- 本地目录：`C:\Users\17103\Desktop\校园网自动登录脚本windows版`
+- 远端（公开）：`https://github.com/dzy233666/autologin_test`（你的 GitHub 用户名：`dzy233666`）
+- 首次提交：`7851b95 init: Windows 版校园网(i-wxxy)自动登录脚本 + 文档`
+- 已完成：`git init`(分支 `main`) → `git remote add origin ...` → `git push -u origin main`
+- 日常改完就按第 3 节三连提交推送即可（`git status && git add -A && git commit -m "..." && git push`）
