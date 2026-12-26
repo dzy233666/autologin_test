@@ -1004,7 +1004,7 @@ namespace WxxyClient
             for (int i = _logScrollLine; i < visual.Count; i++)
             {
                 if (y >= _logPaint.ClientSize.Height) break;
-                TextRenderer.DrawText(g, visual[i], font, new Rectangle(S(4), y, width, lineH), colors[i],
+                OpaqueText.DrawTextOn(g, visual[i], font, new Rectangle(S(4), y, width, lineH), colors[i],
                     TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine |
                     TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding | TextFormatFlags.NoClipping);
                 y += lineH;

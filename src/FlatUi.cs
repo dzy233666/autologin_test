@@ -768,22 +768,18 @@ namespace WxxyClient
         public static void DrawTextOn(Graphics g, string text, Font font, Rectangle bounds, Color fore, TextFormatFlags flags)
         {
             Color ink = Color.FromArgb(255, fore.R, fore.G, fore.B);
-            // GDI ClearType 会把粗体中文描边加粗到笔画粘连；粗体改在 24bpp 不透明位图上用 GDI+ ClearType。
-            if (font != null && font.Bold)
+            // TextRenderer 在 24bpp 位图上会把中文笔画画粘、画出横线。
+            // 24bpp 不透明底上改用 GDI+ ClearTypeGridFit，中英文都清楚，且不会把 alpha 写成 0。
+            g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
+            using (SolidBrush b = new SolidBrush(ink))
+            using (StringFormat sf = new StringFormat(StringFormat.GenericTypographic))
             {
-                g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
-                using (SolidBrush b = new SolidBrush(ink))
-                using (StringFormat sf = new StringFormat(StringFormat.GenericTypographic))
-                {
-                    sf.Alignment = (flags & TextFormatFlags.HorizontalCenter) != 0 ? StringAlignment.Center : StringAlignment.Near;
-                    sf.LineAlignment = (flags & TextFormatFlags.VerticalCenter) != 0 ? StringAlignment.Center : StringAlignment.Near;
-                    sf.FormatFlags |= StringFormatFlags.NoWrap;
-                    sf.Trimming = StringTrimming.EllipsisCharacter;
-                    g.DrawString(text ?? "", font, b, bounds, sf);
-                }
-                return;
+                sf.Alignment = (flags & TextFormatFlags.HorizontalCenter) != 0 ? StringAlignment.Center : StringAlignment.Near;
+                sf.LineAlignment = (flags & TextFormatFlags.VerticalCenter) != 0 ? StringAlignment.Center : StringAlignment.Near;
+                sf.FormatFlags |= StringFormatFlags.NoWrap;
+                sf.Trimming = StringTrimming.EllipsisCharacter;
+                g.DrawString(text ?? "", font, b, bounds, sf);
             }
-            TextRenderer.DrawText(g, text ?? "", font, bounds, ink, flags);
         }
 
         public static void Draw(Graphics dest, Rectangle bounds, Color back, string text, Font font, Color fore, TextFormatFlags flags)
