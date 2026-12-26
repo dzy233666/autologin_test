@@ -1,5 +1,6 @@
 using System;
 using System.Drawing;
+using System.Drawing.Imaging;
 using System.Drawing.Drawing2D;
 using System.Drawing.Text;
 using System.Windows.Forms;
@@ -326,15 +327,33 @@ namespace WxxyClient
                 using (Pen p = new Pen(_curBorder, Math.Max(1f, s))) g.DrawPath(p, path);
             }
             int padX = Math.Max(4, (int)Math.Round(6f * s));
-            g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
-            using (SolidBrush tb = new SolidBrush(_curFore))
-            using (StringFormat sf = new StringFormat())
+            bool glassParent = parentBack.R == 0 && parentBack.G == 0 && parentBack.B == 0;
+            TextFormatFlags btnFlags = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter |
+                TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding;
+            if (!glassParent)
             {
-                sf.Alignment = StringAlignment.Center;
-                sf.LineAlignment = StringAlignment.Center;
-                sf.FormatFlags |= StringFormatFlags.NoWrap;
-                sf.Trimming = StringTrimming.EllipsisCharacter;
-                g.DrawString(Text, Font, tb, new RectangleF(padX, 0, Math.Max(0, Width - padX * 2), Height), sf);
+                using (Bitmap bmp = OpaqueText.Create(Width, Height, parentBack))
+                using (Graphics bg = Graphics.FromImage(bmp))
+                {
+                    bg.SmoothingMode = SmoothingMode.AntiAlias;
+                    RectangleF rr = new RectangleF(0.5f, 0.5f, Width - 1.5f, Height - 1.5f);
+                    using (GraphicsPath path = StatusPanel.RoundedRect(rr, rr.Height / 2f))
+                    {
+                        using (SolidBrush b = new SolidBrush(_curBack)) bg.FillPath(b, path);
+                        using (Pen pen = new Pen(_curBorder, Math.Max(1f, s))) bg.DrawPath(pen, path);
+                    }
+                    OpaqueText.DrawTextOn(bg, Text, Font, new Rectangle(padX, 0, Math.Max(0, Width - padX * 2), Height), _curFore, btnFlags);
+                    OpaqueText.Blit(g, bmp, 0, 0);
+                }
+            }
+            else
+            {
+                // 玻璃底不能整块贴不透明黑底。只在胶囊内部贴一块按钮底色，避免把圆角盖成直角。
+                int radius = Math.Max(2, Height / 2);
+                int insetX = Math.Max(padX, radius);
+                int insetY = Math.Max(1, (int)Math.Round(2f * s));
+                Rectangle textRect = new Rectangle(insetX, insetY, Math.Max(0, Width - insetX * 2), Math.Max(1, Height - insetY * 2));
+                OpaqueText.Draw(g, textRect, _curBack, Text, Font, _curFore, btnFlags);
             }
 
             if (Focused && Enabled && ShowFocusCues)
@@ -683,7 +702,7 @@ namespace WxxyClient
                 g.FillEllipse(b, badge.X + 10f * s, badge.Y + (badgeH - dotSize) / 2f, dotSize, dotSize);
             }
             DrawText(g, _badge, _badgeFont, _badgeFore,
-                new RectangleF(badge.X + 10f * s + dotSize + 6f * s, badge.Y, bs.Width + 4f * s, badgeH), StringAlignment.Near);
+                new RectangleF(badge.X + 10f * s + dotSize + 6f * s, badge.Y, bs.Width + 4f * s, badgeH), StringAlignment.Near, _badgeBack);
 
             // 大标题 + 说明（自上而下排列，避免与元数据重叠）
             float titleY = badgeY + badgeH + 8f * s;
@@ -709,14 +728,72 @@ namespace WxxyClient
         private static void DrawText(Graphics g, string text, Font font, Color color,
             RectangleF rect, StringAlignment align)
         {
-            using (SolidBrush b = new SolidBrush(color))
-            using (StringFormat sf = new StringFormat(StringFormat.GenericTypographic))
+            DrawText(g, text, font, color, rect, align, Palette.Card);
+        }
+
+        private static void DrawText(Graphics g, string text, Font font, Color color,
+            RectangleF rect, StringAlignment align, Color back)
+        {
+            TextFormatFlags flags = TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine |
+                TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding;
+            flags |= align == StringAlignment.Center ? TextFormatFlags.HorizontalCenter : TextFormatFlags.Left;
+            Rectangle box = Rectangle.Round(rect);
+            if (box.Width <= 0 || box.Height <= 0) return;
+            if (back.A < 255) back = Palette.Card;
+            OpaqueText.Draw(g, box, back, text, font, color, flags);
+        }
+    }
+
+    internal static class OpaqueText
+    {
+        public static Bitmap Create(int width, int height, Color back)
+        {
+            Bitmap bmp = new Bitmap(Math.Max(1, width), Math.Max(1, height), System.Drawing.Imaging.PixelFormat.Format24bppRgb);
+            using (Graphics g = Graphics.FromImage(bmp))
             {
-                sf.Alignment = align;
-                sf.LineAlignment = StringAlignment.Center;
-                sf.FormatFlags |= StringFormatFlags.NoWrap;
-                sf.Trimming = StringTrimming.EllipsisCharacter;
-                g.DrawString(text ?? "", font, b, rect, sf);
+                g.Clear(Color.FromArgb(255, back.R, back.G, back.B));
+            }
+            return bmp;
+        }
+
+        public static void Blit(Graphics dest, Bitmap bmp, int x, int y)
+        {
+            CompositingMode old = dest.CompositingMode;
+            dest.CompositingMode = CompositingMode.SourceCopy;
+            dest.DrawImageUnscaled(bmp, x, y);
+            dest.CompositingMode = old;
+        }
+
+
+        public static void DrawTextOn(Graphics g, string text, Font font, Rectangle bounds, Color fore, TextFormatFlags flags)
+        {
+            Color ink = Color.FromArgb(255, fore.R, fore.G, fore.B);
+            // GDI ClearType 会把粗体中文描边加粗到笔画粘连；粗体改在 24bpp 不透明位图上用 GDI+ ClearType。
+            if (font != null && font.Bold)
+            {
+                g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
+                using (SolidBrush b = new SolidBrush(ink))
+                using (StringFormat sf = new StringFormat(StringFormat.GenericTypographic))
+                {
+                    sf.Alignment = (flags & TextFormatFlags.HorizontalCenter) != 0 ? StringAlignment.Center : StringAlignment.Near;
+                    sf.LineAlignment = (flags & TextFormatFlags.VerticalCenter) != 0 ? StringAlignment.Center : StringAlignment.Near;
+                    sf.FormatFlags |= StringFormatFlags.NoWrap;
+                    sf.Trimming = StringTrimming.EllipsisCharacter;
+                    g.DrawString(text ?? "", font, b, bounds, sf);
+                }
+                return;
+            }
+            TextRenderer.DrawText(g, text ?? "", font, bounds, ink, flags);
+        }
+
+        public static void Draw(Graphics dest, Rectangle bounds, Color back, string text, Font font, Color fore, TextFormatFlags flags)
+        {
+            if (bounds.Width <= 0 || bounds.Height <= 0) return;
+            using (Bitmap bmp = Create(bounds.Width, bounds.Height, back))
+            using (Graphics g = Graphics.FromImage(bmp))
+            {
+                DrawTextOn(g, text, font, new Rectangle(0, 0, bounds.Width, bounds.Height), fore, flags);
+                Blit(dest, bmp, bounds.X, bounds.Y);
             }
         }
     }

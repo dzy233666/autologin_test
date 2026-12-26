@@ -790,32 +790,169 @@ namespace WxxyClient
         {
             Graphics g = e.Graphics;
             g.Clear(Color.Black);
-            g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
             float x = 0;
             if (_lblHeaderTitle != null)
             {
                 SizeF sz = g.MeasureString(_lblHeaderTitle.Text, _lblHeaderTitle.Font);
-                using (SolidBrush b = new SolidBrush(Palette.Ink))
-                using (StringFormat sf = new StringFormat())
-                {
-                    sf.LineAlignment = StringAlignment.Center;
-                    sf.FormatFlags |= StringFormatFlags.NoWrap;
-                    g.DrawString(_lblHeaderTitle.Text, _lblHeaderTitle.Font, b, new RectangleF(0, 0, sz.Width + S(8), _header.Height), sf);
-                }
+                int w = Math.Max(8, (int)Math.Ceiling(sz.Width) + S(8));
+                DrawGlassText(g, _lblHeaderTitle.Text, _lblHeaderTitle.Font, Palette.Ink, new Rectangle(0, 0, w, _header.Height),
+                    TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix);
                 x = sz.Width + S(12);
             }
             if (_lblHeaderHint != null)
             {
                 float right = _btnSpeed != null ? _btnSpeed.Left - S(10) : _header.Width;
-                float w = Math.Max(10, right - x);
-                using (SolidBrush b = new SolidBrush(Palette.Muted))
-                using (StringFormat sf = new StringFormat())
-                {
-                    sf.LineAlignment = StringAlignment.Center;
-                    sf.FormatFlags |= StringFormatFlags.NoWrap;
-                    sf.Trimming = StringTrimming.EllipsisCharacter;
-                    g.DrawString(_lblHeaderHint.Text, _lblHeaderHint.Font, b, new RectangleF(x, 0, w, _header.Height), sf);
-                }
+                int w = Math.Max(10, (int)Math.Floor(right - x));
+                DrawGlassText(g, _lblHeaderHint.Text, _lblHeaderHint.Font, Palette.Muted, new Rectangle((int)Math.Round(x), 0, w, _header.Height),
+                    TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
+            }
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct RECT32
+        {
+            public int Left, Top, Right, Bottom;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct POINT32
+        {
+            public int X, Y;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct DTTOPTS
+        {
+            public int dwSize;
+            public int dwFlags;
+            public int crText;
+            public int crBorder;
+            public int crShadow;
+            public int iTextShadowType;
+            public POINT32 ptShadowOffset;
+            public int iBorderSize;
+            public int iFontPropId;
+            public int iColorPropId;
+            public int iStateId;
+            public int fApplyOverlay;
+            public int iGlowSize;
+            public IntPtr pfnDrawTextCallback;
+            public IntPtr lParam;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct BITMAPINFOHEADER
+        {
+            public int biSize;
+            public int biWidth;
+            public int biHeight;
+            public short biPlanes;
+            public short biBitCount;
+            public int biCompression;
+            public int biSizeImage;
+            public int biXPelsPerMeter;
+            public int biYPelsPerMeter;
+            public int biClrUsed;
+            public int biClrImportant;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct BLENDFUNCTION
+        {
+            public byte BlendOp;
+            public byte BlendFlags;
+            public byte SourceConstantAlpha;
+            public byte AlphaFormat;
+        }
+
+        [DllImport("uxtheme.dll", CharSet = CharSet.Unicode)]
+        private static extern int DrawThemeTextEx(IntPtr hTheme, IntPtr hdc, int iPartId, int iStateId, string pszText, int iCharCount, uint dwFlags, ref RECT32 pRect, ref DTTOPTS pOptions);
+
+        [DllImport("uxtheme.dll", CharSet = CharSet.Unicode)]
+        private static extern IntPtr OpenThemeData(IntPtr hwnd, string pszClassList);
+
+        [DllImport("uxtheme.dll")]
+        private static extern int CloseThemeData(IntPtr hTheme);
+
+        [DllImport("gdi32.dll")]
+        private static extern IntPtr CreateCompatibleDC(IntPtr hdc);
+
+        [DllImport("gdi32.dll")]
+        private static extern IntPtr CreateDIBSection(IntPtr hdc, ref BITMAPINFOHEADER pbmi, uint usage, out IntPtr ppvBits, IntPtr hSection, uint offset);
+
+        [DllImport("gdi32.dll")]
+        private static extern IntPtr SelectObject(IntPtr hdc, IntPtr hgdiobj);
+
+        [DllImport("gdi32.dll")]
+        private static extern bool DeleteObject(IntPtr hObject);
+
+        [DllImport("gdi32.dll")]
+        private static extern bool DeleteDC(IntPtr hdc);
+
+        [DllImport("msimg32.dll")]
+        private static extern bool AlphaBlend(IntPtr hdcDest, int xoriginDest, int yoriginDest, int wDest, int hDest, IntPtr hdcSrc, int xoriginSrc, int yoriginSrc, int wSrc, int hSrc, BLENDFUNCTION ftn);
+
+        private const int DTT_TEXTCOLOR = 0x00000001;
+        private const int DTT_COMPOSITED = 0x00002000;
+        private const uint DT_FLAGS_BASE = 0;
+
+        private void DrawGlassText(Graphics target, string text, Font font, Color color, Rectangle rect, TextFormatFlags flags)
+        {
+            if (string.IsNullOrEmpty(text) || rect.Width <= 0 || rect.Height <= 0) return;
+            IntPtr hdcTarget = IntPtr.Zero;
+            IntPtr hdcMem = IntPtr.Zero;
+            IntPtr dib = IntPtr.Zero;
+            IntPtr oldBmp = IntPtr.Zero;
+            IntPtr hFont = IntPtr.Zero;
+            IntPtr oldFont = IntPtr.Zero;
+            IntPtr theme = IntPtr.Zero;
+            try
+            {
+                hdcTarget = target.GetHdc();
+                hdcMem = CreateCompatibleDC(hdcTarget);
+                BITMAPINFOHEADER bi = new BITMAPINFOHEADER();
+                bi.biSize = Marshal.SizeOf(typeof(BITMAPINFOHEADER));
+                bi.biWidth = rect.Width;
+                bi.biHeight = -rect.Height;
+                bi.biPlanes = 1;
+                bi.biBitCount = 32;
+                bi.biCompression = 0;
+                IntPtr bits;
+                dib = CreateDIBSection(hdcMem, ref bi, 0, out bits, IntPtr.Zero, 0);
+                if (dib == IntPtr.Zero || hdcMem == IntPtr.Zero) return;
+                oldBmp = SelectObject(hdcMem, dib);
+                hFont = font.ToHfont();
+                oldFont = SelectObject(hdcMem, hFont);
+                theme = OpenThemeData(_header.Handle, "WINDOW");
+                RECT32 rc = new RECT32();
+                rc.Left = 0;
+                rc.Top = 0;
+                rc.Right = rect.Width;
+                rc.Bottom = rect.Height;
+                DTTOPTS opt = new DTTOPTS();
+                opt.dwSize = Marshal.SizeOf(typeof(DTTOPTS));
+                opt.dwFlags = DTT_TEXTCOLOR | DTT_COMPOSITED;
+                opt.crText = color.R | (color.G << 8) | (color.B << 16);
+                uint dt = (uint)flags;
+                DrawThemeTextEx(theme, hdcMem, 0, 0, text, text.Length, dt, ref rc, ref opt);
+                BLENDFUNCTION bf = new BLENDFUNCTION();
+                bf.BlendOp = 0;
+                bf.SourceConstantAlpha = 255;
+                bf.AlphaFormat = 1;
+                AlphaBlend(hdcTarget, rect.X, rect.Y, rect.Width, rect.Height, hdcMem, 0, 0, rect.Width, rect.Height, bf);
+            }
+            catch
+            {
+            }
+            finally
+            {
+                if (hdcMem != IntPtr.Zero && oldFont != IntPtr.Zero) SelectObject(hdcMem, oldFont);
+                if (hFont != IntPtr.Zero) DeleteObject(hFont);
+                if (hdcMem != IntPtr.Zero && oldBmp != IntPtr.Zero) SelectObject(hdcMem, oldBmp);
+                if (dib != IntPtr.Zero) DeleteObject(dib);
+                if (hdcMem != IntPtr.Zero) DeleteDC(hdcMem);
+                if (theme != IntPtr.Zero) CloseThemeData(theme);
+                if (hdcTarget != IntPtr.Zero) target.ReleaseHdc(hdcTarget);
             }
         }
 
@@ -829,10 +966,17 @@ namespace WxxyClient
 
         private void LogPaint_Paint(object sender, PaintEventArgs e)
         {
-            Graphics g = e.Graphics;
-            g.Clear(Palette.Inset);
-            g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
-            if (_logLines == null || _logLines.Length == 0 || _txtLog == null) return;
+            Graphics screen = e.Graphics;
+            if (_logPaint.ClientSize.Width <= 0 || _logPaint.ClientSize.Height <= 0) return;
+            Bitmap buffer = OpaqueText.Create(_logPaint.ClientSize.Width, _logPaint.ClientSize.Height, Palette.Inset);
+            Graphics g = Graphics.FromImage(buffer);
+            if (_logLines == null || _logLines.Length == 0 || _txtLog == null)
+            {
+                OpaqueText.Blit(screen, buffer, 0, 0);
+                g.Dispose();
+                buffer.Dispose();
+                return;
+            }
             Font font = _txtLog.Font;
             int lineH = Math.Max(1, (int)Math.Ceiling(font.GetHeight(g)) + S(2));
             int width = Math.Max(10, _logPaint.ClientSize.Width - S(8));
@@ -846,7 +990,7 @@ namespace WxxyClient
                 while (rest.Length > 0)
                 {
                     int fit = rest.Length;
-                    while (fit > 1 && g.MeasureString(rest.Substring(0, fit), font).Width > width) fit--;
+                    while (fit > 1 && TextRenderer.MeasureText(rest.Substring(0, fit), font, new Size(int.MaxValue, int.MaxValue), TextFormatFlags.NoPadding | TextFormatFlags.SingleLine).Width > width) fit--;
                     visual.Add(rest.Substring(0, fit));
                     colors.Add(col);
                     rest = rest.Substring(fit);
@@ -860,10 +1004,14 @@ namespace WxxyClient
             for (int i = _logScrollLine; i < visual.Count; i++)
             {
                 if (y >= _logPaint.ClientSize.Height) break;
-                using (SolidBrush b = new SolidBrush(colors[i]))
-                    g.DrawString(visual[i], font, b, S(4), y);
+                TextRenderer.DrawText(g, visual[i], font, new Rectangle(S(4), y, width, lineH), colors[i],
+                    TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine |
+                    TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding | TextFormatFlags.NoClipping);
                 y += lineH;
             }
+            OpaqueText.Blit(screen, buffer, 0, 0);
+            g.Dispose();
+            buffer.Dispose();
         }
 
         protected override void OnResize(EventArgs e)
@@ -1070,15 +1218,15 @@ namespace WxxyClient
             string l = line.ToLowerInvariant();
             if (l.IndexOf("error", StringComparison.Ordinal) >= 0 || l.IndexOf("fail", StringComparison.Ordinal) >= 0 ||
                 line.IndexOf("失败", StringComparison.Ordinal) >= 0 || line.IndexOf("异常", StringComparison.Ordinal) >= 0)
-                return Palette.Red;
+                return Palette.RedText;
             if (line.IndexOf("NeedLogin", StringComparison.Ordinal) >= 0 || line.IndexOf("Idle", StringComparison.Ordinal) >= 0 ||
                 line.IndexOf("代理", StringComparison.Ordinal) >= 0)
-                return Palette.Amber;
+                return Palette.AmberText;
             if (line.IndexOf("[LOGIN]", StringComparison.Ordinal) >= 0 || line.IndexOf("Online", StringComparison.Ordinal) >= 0 ||
                 line.IndexOf("成功", StringComparison.Ordinal) >= 0)
-                return Palette.Green;
+                return Palette.GreenText;
             if (line.IndexOf("[SPEED]", StringComparison.Ordinal) >= 0) return Palette.Accent;
-            if (line.IndexOf("[APP]", StringComparison.Ordinal) >= 0) return Palette.Caption;
+            if (line.IndexOf("[APP]", StringComparison.Ordinal) >= 0) return Color.FromArgb(0x48, 0x48, 0x4A);
             return Palette.Ink;
         }
 
@@ -1124,17 +1272,19 @@ namespace WxxyClient
             if (back.A < 255 || back == Color.Transparent)
                 back = c.Parent != null ? c.Parent.BackColor : Color.White;
             if (back.A < 255) back = Color.White;
-            g.Clear(back.R == 0 && back.G == 0 && back.B == 0 ? Color.Black : back);
-            g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
-            using (SolidBrush b = new SolidBrush(c.ForeColor.R == 0 && c.ForeColor.G == 0 && c.ForeColor.B == 0 ? Color.FromArgb(29, 29, 31) : c.ForeColor))
-            using (StringFormat sf = new StringFormat())
+            Color fore = c.ForeColor;
+            LinkLabel link = c as LinkLabel;
+            if (link != null) fore = link.LinkColor;
+            if (fore.R == 0 && fore.G == 0 && fore.B == 0) fore = Color.FromArgb(29, 29, 31);
+            bool glass = back.R == 0 && back.G == 0 && back.B == 0;
+            if (glass)
             {
-                sf.Alignment = StringAlignment.Near;
-                sf.LineAlignment = StringAlignment.Center;
-                sf.FormatFlags |= StringFormatFlags.NoWrap;
-                sf.Trimming = StringTrimming.EllipsisCharacter;
-                g.DrawString(c.Text, c.Font, b, c.ClientRectangle, sf);
+                g.Clear(Color.Black);
+                return;
             }
+            OpaqueText.Draw(g, c.ClientRectangle, back, c.Text, c.Font, fore,
+                TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine |
+                TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding);
         }
     }
 
