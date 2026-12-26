@@ -49,6 +49,8 @@ namespace WxxyClient
         private LinkLabel _lnkClear;
         private LinkLabel _lnkOpenLog;
         private RichTextBox _txtLog;
+        private Panel _logHost;
+        private bool _fittingLog;
 
         private Timer _savedTimer;
         private long _lastLogVersion = -1;
@@ -89,7 +91,7 @@ namespace WxxyClient
 
         private static Font UIFont(float size, FontStyle style)
         {
-            return new Font("Microsoft YaHei UI", size, style, GraphicsUnit.Point);
+            return UiFonts.Get(size, style);
         }
 
         private void InitializeUi()
@@ -100,7 +102,7 @@ namespace WxxyClient
             FormBorderStyle = FormBorderStyle.Sizable;
             MaximizeBox = true;
             MinimizeBox = true;
-            ClientSize = new Size(S(520), S(640));
+            ClientSize = new Size(S(520), S(680));
             BackColor = Palette.Canvas;
             Font = UIFont(9.5F, FontStyle.Regular);
             AutoScaleMode = AutoScaleMode.None;
@@ -114,7 +116,7 @@ namespace WxxyClient
             _root.RowCount = 4;
             _root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
             _root.RowStyles.Add(new RowStyle(SizeType.AutoSize));      // 标题
-            _root.RowStyles.Add(new RowStyle(SizeType.Absolute, S(100))); // 状态卡片
+            _root.RowStyles.Add(new RowStyle(SizeType.Absolute, S(156))); // 状态主卡片
             _root.RowStyles.Add(new RowStyle(SizeType.AutoSize));      // 账号配置
             _root.RowStyles.Add(new RowStyle(SizeType.Percent, 100f)); // 日志
             Controls.Add(_root);
@@ -129,21 +131,21 @@ namespace WxxyClient
             header.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
             header.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
             header.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-            header.Margin = new Padding(0, 0, 0, S(10));
+            header.Margin = new Padding(S(4), 0, S(4), S(14));
 
-            _lblHeaderTitle = CreateLabel("校园网助手", 15F, FontStyle.Bold, Palette.Ink);
+            _lblHeaderTitle = CreateLabel("校园网助手", 17F, FontStyle.Bold, Palette.Ink);
             _lblHeaderTitle.Anchor = AnchorStyles.Left;
             _lblHeaderTitle.Margin = new Padding(0, 0, S(10), 0);
             header.Controls.Add(_lblHeaderTitle, 0, 0);
 
-            _lblHeaderHint = CreateLabel("关闭窗口会隐藏到托盘", 9F, FontStyle.Regular, Palette.Muted);
+            _lblHeaderHint = CreateLabel("关闭窗口会隐藏到托盘", 9F, FontStyle.Regular, Palette.Caption);
             _lblHeaderHint.Anchor = AnchorStyles.Left;
             _lblHeaderHint.AutoEllipsis = true;
             _lblHeaderHint.Margin = new Padding(0, S(4), S(8), 0);
             header.Controls.Add(_lblHeaderHint, 1, 0);
 
             _btnSpeed = CreateButton("一键测速", FlatButton.ButtonStyle.Secondary, 9F);
-            _btnSpeed.Size = new Size(S(84), S(30));
+            _btnSpeed.Size = new Size(S(88), S(30));
             _btnSpeed.Anchor = AnchorStyles.Right;
             _btnSpeed.Margin = new Padding(0);
             _btnSpeed.TabIndex = 11;
@@ -155,16 +157,15 @@ namespace WxxyClient
             _statusPanel = new StatusPanel();
             _statusPanel.TabStop = false;
             _statusPanel.Dock = DockStyle.Fill;
-            _statusPanel.Margin = new Padding(0, 0, 0, S(10));
+            _statusPanel.Margin = new Padding(0, 0, 0, S(14));
             _root.Controls.Add(_statusPanel, 0, 1);
 
             // ---------- 账号配置卡片 ----------
             _cardAccount = new CardPanel();
-            _cardAccount.Dock = DockStyle.Fill;
-            _cardAccount.AutoSize = true;
-            _cardAccount.AutoSizeMode = AutoSizeMode.GrowAndShrink;
-            _cardAccount.Padding = new Padding(S(14), S(12), S(14), S(12));
-            _cardAccount.Margin = new Padding(0, 0, 0, S(10));
+            _cardAccount.Dock = DockStyle.Top;
+            
+            _cardAccount.Padding = new Padding(S(20), S(16), S(20), S(16));
+            _cardAccount.Margin = new Padding(0, 0, 0, S(14));
 
             _accountGrid = new TableLayoutPanel();
             _accountGrid.Dock = DockStyle.Top;
@@ -179,7 +180,7 @@ namespace WxxyClient
             _accountGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, S(84)));
             for (int i = 0; i < 6; i++) _accountGrid.RowStyles.Add(new RowStyle(SizeType.AutoSize));
 
-            _lblAccountTitle = CreateLabel("账号配置", 11F, FontStyle.Bold, Palette.Ink);
+            _lblAccountTitle = CreateLabel("账号配置", 12F, FontStyle.Bold, Palette.Ink);
             _lblAccountTitle.Margin = new Padding(0, 0, 0, S(8));
             _accountGrid.Controls.Add(_lblAccountTitle, 0, 0);
             _accountGrid.SetColumnSpan(_lblAccountTitle, 4);
@@ -228,7 +229,7 @@ namespace WxxyClient
             _accountGrid.Controls.Add(_txtPassword, 0, 4);
             _accountGrid.SetColumnSpan(_txtPassword, 3);
 
-            _btnShowPassword = CreateButton("显示", FlatButton.ButtonStyle.Secondary, 9F);
+            _btnShowPassword = CreateButton("显示", FlatButton.ButtonStyle.Tertiary, 9F);
             _btnShowPassword.Dock = DockStyle.Fill;
             _btnShowPassword.Margin = new Padding(0, 0, 0, S(10));
             _btnShowPassword.TabIndex = 3;
@@ -237,7 +238,7 @@ namespace WxxyClient
 
             // 操作按钮：保存（主）/ 立即登录 / 暂停；退出只放在托盘菜单，避免误点
             TableLayoutPanel buttons = new TableLayoutPanel();
-            buttons.Dock = DockStyle.Fill;
+            buttons.Dock = DockStyle.Top;
             buttons.AutoSize = true;
             buttons.AutoSizeMode = AutoSizeMode.GrowAndShrink;
             buttons.BackColor = Palette.Card;
@@ -264,7 +265,7 @@ namespace WxxyClient
             _btnLogin.Click += delegate { _app.RequestLogin(); };
             buttons.Controls.Add(_btnLogin, 1, 0);
 
-            _btnPause = CreateButton("暂停自动登录", FlatButton.ButtonStyle.Secondary, 9.5F);
+            _btnPause = CreateButton("暂停自动登录", FlatButton.ButtonStyle.Tertiary, 9.5F);
             _btnPause.Dock = DockStyle.Fill;
             _btnPause.Margin = new Padding(0);
             _btnPause.TabIndex = 6;
@@ -275,7 +276,7 @@ namespace WxxyClient
             };
             buttons.Controls.Add(_btnPause, 2, 0);
 
-            _lblSaved = CreateLabel("已保存", 9F, FontStyle.Bold, Palette.Green);
+            _lblSaved = CreateLabel("已保存", 9F, FontStyle.Bold, Palette.GreenText);
             _lblSaved.Anchor = AnchorStyles.Left;
             _lblSaved.Margin = new Padding(S(8), 0, 0, 0);
             _lblSaved.Visible = false;
@@ -286,7 +287,7 @@ namespace WxxyClient
 
             // 开关行
             FlowLayoutPanel switches = new FlowLayoutPanel();
-            switches.Dock = DockStyle.Fill;
+            switches.Dock = DockStyle.Top;
             switches.AutoSize = true;
             switches.AutoSizeMode = AutoSizeMode.GrowAndShrink;
             switches.BackColor = Palette.Card;
@@ -294,7 +295,7 @@ namespace WxxyClient
             switches.Margin = new Padding(0);
 
             _swAutoStart = new FlatSwitch();
-            _swAutoStart.Size = new Size(S(38), S(22));
+            _swAutoStart.Size = new Size(S(42), S(24));
             _swAutoStart.Margin = new Padding(0, S(2), S(6), S(2));
             _swAutoStart.TabIndex = 7;
             _swAutoStart.CheckedChanged += SwAutoStart_CheckedChanged;
@@ -305,7 +306,7 @@ namespace WxxyClient
             switches.Controls.Add(_lblAutoStart);
 
             _swNotify = new FlatSwitch();
-            _swNotify.Size = new Size(S(38), S(22));
+            _swNotify.Size = new Size(S(42), S(24));
             _swNotify.Margin = new Padding(0, S(2), S(6), S(2));
             _swNotify.TabIndex = 8;
             _swNotify.CheckedChanged += SwNotify_CheckedChanged;
@@ -315,9 +316,18 @@ namespace WxxyClient
             _lblNotify.Margin = new Padding(0, S(4), 0, S(2));
             switches.Controls.Add(_lblNotify);
 
-            _accountGrid.RowCount = 7;
+            Panel divider = new Panel();
+            divider.Height = Math.Max(1, S(1));
+            divider.Dock = DockStyle.Top;
+            divider.BackColor = Palette.Hairline;
+            divider.Margin = new Padding(0, S(2), 0, S(12));
+            divider.TabStop = false;
+            _accountGrid.RowCount = 8;
             _accountGrid.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-            _accountGrid.Controls.Add(switches, 0, 6);
+            _accountGrid.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            _accountGrid.Controls.Add(divider, 0, 6);
+            _accountGrid.SetColumnSpan(divider, 4);
+            _accountGrid.Controls.Add(switches, 0, 7);
             _accountGrid.SetColumnSpan(switches, 4);
 
             _cardAccount.Controls.Add(_accountGrid);
@@ -334,7 +344,7 @@ namespace WxxyClient
             // ---------- 运行日志卡片 ----------
             _cardLog = new CardPanel();
             _cardLog.Dock = DockStyle.Fill;
-            _cardLog.Padding = new Padding(S(14), S(10), S(10), S(10));
+            _cardLog.Padding = new Padding(S(20), S(14), S(16), S(16));
             _cardLog.Margin = new Padding(0);
             _cardLog.MinimumSize = new Size(0, S(120));
 
@@ -360,7 +370,7 @@ namespace WxxyClient
             logHeader.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
             logHeader.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
 
-            _lblLogTitle = CreateLabel("运行日志", 11F, FontStyle.Bold, Palette.Ink);
+            _lblLogTitle = CreateLabel("运行日志", 12F, FontStyle.Bold, Palette.Ink);
             _lblLogTitle.Anchor = AnchorStyles.Left;
             _lblLogTitle.Margin = new Padding(0, S(2), 0, 0);
             logHeader.Controls.Add(_lblLogTitle, 0, 0);
@@ -377,7 +387,7 @@ namespace WxxyClient
             };
             logHeader.Controls.Add(_lnkCopy, 1, 0);
 
-            _lnkClear = CreateLink("清空显示");
+            _lnkClear = CreateLink("清空");
             _lnkClear.Click += delegate
             {
                 _app.ClearLogView();
@@ -392,25 +402,34 @@ namespace WxxyClient
 
             logLayout.Controls.Add(logHeader, 0, 0);
 
+            _logHost = new Panel();
+            _logHost.Dock = DockStyle.Fill;
+            _logHost.BackColor = Palette.Inset;
+            _logHost.Margin = new Padding(0);
+            _logHost.Padding = new Padding(0);
+            _logHost.Resize += delegate { LayoutLogViewport(); };
+
             _txtLog = new RichTextBox();
-            _txtLog.Dock = DockStyle.Fill;
+            _txtLog.Dock = DockStyle.None;
+            _txtLog.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
             _txtLog.ReadOnly = true;
             _txtLog.WordWrap = true;
             _txtLog.ScrollBars = RichTextBoxScrollBars.Vertical;
             _txtLog.BorderStyle = BorderStyle.None;
-            _txtLog.BackColor = Palette.Card;
+            _txtLog.BackColor = Palette.Inset;
             _txtLog.ForeColor = Palette.Ink;
             _txtLog.Font = new Font("Consolas", 9.5F, FontStyle.Regular, GraphicsUnit.Point);
             _txtLog.TabStop = false;
             _txtLog.DetectUrls = false;
             _txtLog.Margin = new Padding(0);
             _txtLog.VScroll += delegate { _logPinnedBottom = IsScrolledToBottom(); };
-            logLayout.Controls.Add(_txtLog, 0, 1);
+            _logHost.Controls.Add(_txtLog);
+            logLayout.Controls.Add(_logHost, 0, 1);
 
             _cardLog.Controls.Add(logLayout);
             _root.Controls.Add(_cardLog, 0, 3);
 
-            _root.Padding = new Padding(S(16));
+            _root.Padding = new Padding(S(20), S(18), S(20), S(20));
             ResumeLayout(true);
         }
 
@@ -433,9 +452,9 @@ namespace WxxyClient
             l.AutoSize = true;
             l.Text = text;
             l.Font = UIFont(9F, FontStyle.Regular);
-            l.LinkColor = Palette.Muted;
-            l.ActiveLinkColor = Palette.Ink;
-            l.VisitedLinkColor = Palette.Muted;
+            l.LinkColor = Palette.Accent;
+            l.ActiveLinkColor = Palette.AccentPressed;
+            l.VisitedLinkColor = Palette.Accent;
             l.LinkBehavior = LinkBehavior.HoverUnderline;
             l.BackColor = Color.Transparent;
             l.Margin = new Padding(S(10), S(2), 0, 0);
@@ -454,8 +473,8 @@ namespace WxxyClient
 
         private void StyleSelect(ASelect sel)
         {
-            sel.Radius = 6;
-            sel.DropDownRadius = 6;
+            sel.Radius = 10;
+            sel.DropDownRadius = 10;
             sel.BorderWidth = 1f;
             sel.BorderColor = Palette.LineStrong;
             sel.BorderHover = Palette.Muted;
@@ -468,7 +487,7 @@ namespace WxxyClient
         private AInput CreateInput()
         {
             AInput input = new AInput();
-            input.Radius = 6;
+            input.Radius = 10;
             input.BorderWidth = 1f;
             input.BorderColor = Palette.LineStrong;
             input.BorderHover = Palette.Muted;
@@ -485,7 +504,7 @@ namespace WxxyClient
         {
             ASelectItem item = new ASelectItem(text, value);
             item.Fore = Palette.Ink;
-            item.BackActive = Color.FromArgb(236, 253, 245);
+            item.BackActive = Palette.AccentTint;
             return item;
         }
 
@@ -522,7 +541,7 @@ namespace WxxyClient
         {
             int frameW = Width - ClientSize.Width;
             int frameH = Height - ClientSize.Height;
-            MinimumSize = new Size(S(460) + frameW, S(540) + frameH);
+            MinimumSize = new Size(S(460) + frameW, S(560) + frameH);
         }
 
         [DllImport("user32.dll")]
@@ -557,16 +576,16 @@ namespace WxxyClient
             SuspendLayout();
             MinimumSize = Size.Empty;
             ClientSize = new Size((int)Math.Round(ClientSize.Width * ratio), (int)Math.Round(ClientSize.Height * ratio));
-            _root.Padding = new Padding(S(16));
-            _root.RowStyles[1].Height = S(100);
-            _statusPanel.Height = S(100);
-            _btnSpeed.Size = new Size(S(84), S(30));
+            _root.Padding = new Padding(S(20), S(18), S(20), S(20));
+            _root.RowStyles[1].Height = S(156);
+            _statusPanel.Height = S(156);
+            _btnSpeed.Size = new Size(S(88), S(30));
             _cmbOperator.Height = S(36);
             _txtAccount.Height = S(36);
             _txtPassword.Height = S(36);
             _btnSave.Height = S(34);
-            _swAutoStart.Size = new Size(S(38), S(22));
-            _swNotify.Size = new Size(S(38), S(22));
+            _swAutoStart.Size = new Size(S(42), S(24));
+            _swNotify.Size = new Size(S(42), S(24));
             _accountGrid.ColumnStyles[1].Width = S(10);
             _accountGrid.ColumnStyles[3].Width = S(84);
             ApplyMinimumSize();
@@ -574,9 +593,119 @@ namespace WxxyClient
             _statusPanel.Invalidate();
         }
 
+
+        private void FitWindowToWorkingArea()
+        {
+            try
+            {
+                Rectangle wa = Screen.FromControl(this).WorkingArea;
+                int maxH = Math.Max(S(420), wa.Height - S(12));
+                if (Height > maxH) Height = maxH;
+                if (Bottom > wa.Bottom) Top = Math.Max(wa.Top, wa.Bottom - Height);
+                if (Top < wa.Top) Top = wa.Top;
+                if (Right > wa.Right) Left = Math.Max(wa.Left, wa.Right - Width);
+                if (Left < wa.Left) Left = wa.Left;
+            }
+            catch { }
+        }
+
+        private int MeasureLogLineHeight()
+        {
+            try
+            {
+                int lines = _txtLog.GetLineFromCharIndex(Math.Max(0, _txtLog.TextLength));
+                if (lines >= 1)
+                {
+                    int a = _txtLog.GetFirstCharIndexFromLine(0);
+                    int b = _txtLog.GetFirstCharIndexFromLine(1);
+                    if (a >= 0 && b >= 0)
+                    {
+                        int d = _txtLog.GetPositionFromCharIndex(b).Y - _txtLog.GetPositionFromCharIndex(a).Y;
+                        if (d > 4) return d;
+                    }
+                }
+            }
+            catch { }
+            return Math.Max(1, _txtLog.Font.Height);
+        }
+
+        private void LayoutLogViewport()
+        {
+            if (_fittingLog || _logHost == null || _txtLog == null) return;
+            if (_logHost.ClientSize.Width <= 0 || _logHost.ClientSize.Height <= 0) return;
+            _fittingLog = true;
+            try
+            {
+                int lineH = MeasureLogLineHeight();
+                int topPad = S(4);
+                int avail = _logHost.ClientSize.Height - topPad;
+                int n = Math.Max(1, avail / lineH);
+                int h = n * lineH;
+                if (h > avail) h = Math.Max(lineH, avail);
+                _txtLog.Location = new Point(0, topPad);
+                _txtLog.Size = new Size(_logHost.ClientSize.Width, h);
+                SnapLogScroll();
+            }
+            finally { _fittingLog = false; }
+        }
+
+        private void SnapLogScroll()
+        {
+            if (_txtLog == null || !_txtLog.IsHandleCreated) return;
+            try
+            {
+                if (_logPinnedBottom)
+                {
+                    _txtLog.SelectionStart = _txtLog.TextLength;
+                    _txtLog.ScrollToCaret();
+                }
+                int first = SendMessage(_txtLog.Handle, EM_GETFIRSTVISIBLELINE, IntPtr.Zero, IntPtr.Zero).ToInt32();
+                if (first < 0) return;
+                int idx = _txtLog.GetFirstCharIndexFromLine(first);
+                if (idx < 0) return;
+                int y = _txtLog.GetPositionFromCharIndex(idx).Y;
+                if (y < -1)
+                {
+                    // 第一可见行被顶边裁掉：向下滚一行，让完整行从顶部开始
+                    SendMessage(_txtLog.Handle, EM_LINESCROLL, IntPtr.Zero, new IntPtr(1));
+                }
+            }
+            catch { }
+        }
+
+        private const int EM_GETFIRSTVISIBLELINE = 0x00CE;
+        private const int EM_LINESCROLL = 0x00B6;
+
+        [DllImport("user32.dll")]
+        private static extern IntPtr SendMessage(IntPtr hWnd, int msg, IntPtr wParam, IntPtr lParam);
+
+        private void FitAccountCard()
+        {
+            if (_cardAccount == null || _accountGrid == null) return;
+            int bottom = 0;
+            foreach (Control c in _accountGrid.Controls)
+            {
+                if (c.Visible) bottom = Math.Max(bottom, c.Top + c.Margin.Top + c.GetPreferredSize(new Size(c.Width, 0)).Height + c.Margin.Bottom);
+            }
+            if (bottom <= 0) return;
+            _accountGrid.Height = bottom;
+            int h = _accountGrid.Top + bottom + _cardAccount.Padding.Bottom;
+            if (_cardAccount.Height != h) _cardAccount.Height = h;
+        }
+
+        protected override void OnShown(EventArgs e)
+        {
+            base.OnShown(e);
+            FitAccountCard();
+            FitWindowToWorkingArea();
+            LayoutLogViewport();
+        }
+
         protected override void OnResize(EventArgs e)
         {
             base.OnResize(e);
+            if (_uiReady) FitAccountCard();
+            if (_uiReady) LayoutLogViewport();
             if (WindowState == FormWindowState.Minimized) ScheduleTrimMemory();
         }
 
@@ -755,6 +884,7 @@ namespace WxxyClient
                 _txtLog.SelectionStart = _txtLog.TextLength;
                 _txtLog.ScrollToCaret();
                 _logPinnedBottom = true;
+                LayoutLogViewport();
             }
             else
             {
@@ -780,8 +910,8 @@ namespace WxxyClient
             if (line.IndexOf("[LOGIN]", StringComparison.Ordinal) >= 0 || line.IndexOf("Online", StringComparison.Ordinal) >= 0 ||
                 line.IndexOf("成功", StringComparison.Ordinal) >= 0)
                 return Palette.Green;
-            if (line.IndexOf("[SPEED]", StringComparison.Ordinal) >= 0) return Color.FromArgb(37, 99, 235);
-            if (line.IndexOf("[APP]", StringComparison.Ordinal) >= 0) return Palette.Muted;
+            if (line.IndexOf("[SPEED]", StringComparison.Ordinal) >= 0) return Palette.Accent;
+            if (line.IndexOf("[APP]", StringComparison.Ordinal) >= 0) return Palette.Caption;
             return Palette.Ink;
         }
 
@@ -823,7 +953,7 @@ namespace WxxyClient
             float s = g.DpiX / 96f;
             if (s <= 0f) s = 1f;
             RectangleF r = new RectangleF(0.5f, 0.5f, Width - 1.5f, Height - 1.5f);
-            using (System.Drawing.Drawing2D.GraphicsPath path = StatusPanel.RoundedRect(r, 10f * s))
+            using (System.Drawing.Drawing2D.GraphicsPath path = StatusPanel.RoundedRect(r, 18f * s))
             using (SolidBrush b = new SolidBrush(Palette.Card))
             using (Pen p = new Pen(Palette.Line, Math.Max(1f, s)))
             {
