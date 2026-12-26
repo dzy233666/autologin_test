@@ -326,10 +326,16 @@ namespace WxxyClient
                 using (Pen p = new Pen(_curBorder, Math.Max(1f, s))) g.DrawPath(p, path);
             }
             int padX = Math.Max(4, (int)Math.Round(6f * s));
-            TextRenderer.DrawText(g, Text, Font,
-                new Rectangle(padX, 0, Math.Max(0, Width - padX * 2), Height), _curFore,
-                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter |
-                TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
+            g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
+            using (SolidBrush tb = new SolidBrush(_curFore))
+            using (StringFormat sf = new StringFormat())
+            {
+                sf.Alignment = StringAlignment.Center;
+                sf.LineAlignment = StringAlignment.Center;
+                sf.FormatFlags |= StringFormatFlags.NoWrap;
+                sf.Trimming = StringTrimming.EllipsisCharacter;
+                g.DrawString(Text, Font, tb, new RectangleF(padX, 0, Math.Max(0, Width - padX * 2), Height), sf);
+            }
 
             if (Focused && Enabled && ShowFocusCues)
             {
@@ -515,7 +521,22 @@ namespace WxxyClient
         {
             SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint |
                      ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
-            BackColor = Palette.Canvas;
+            BackColor = Color.Black;
+            Resize += delegate { ApplyStatusRegion(); };
+        }
+
+        private void ApplyStatusRegion()
+        {
+            if (Width <= 2 || Height <= 2) return;
+            float scale = 1f;
+            try { using (Graphics gg = CreateGraphics()) scale = gg.DpiX / 96f; } catch { }
+            if (scale <= 0f) scale = 1f;
+            using (GraphicsPath path = RoundedRect(new RectangleF(0, 0, Width, Height), 18f * scale))
+            {
+                Region old = Region;
+                Region = new Region(path);
+                if (old != null) old.Dispose();
+            }
         }
 
         public void SetStatus(MonitorStatus st, bool paused)

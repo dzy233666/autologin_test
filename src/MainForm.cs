@@ -50,6 +50,10 @@ namespace WxxyClient
         private LinkLabel _lnkOpenLog;
         private RichTextBox _txtLog;
         private Panel _logHost;
+        private Panel _logPaint;
+        private TableLayoutPanel _header;
+        private string[] _logLines = new string[0];
+        private int _logScrollLine;
         private bool _fittingLog;
 
         private Timer _savedTimer;
@@ -103,7 +107,7 @@ namespace WxxyClient
             MaximizeBox = true;
             MinimizeBox = true;
             ClientSize = new Size(S(520), S(680));
-            BackColor = Palette.Canvas;
+            BackColor = Color.Black;
             Font = UIFont(9.5F, FontStyle.Regular);
             AutoScaleMode = AutoScaleMode.None;
             DoubleBuffered = true;
@@ -111,7 +115,7 @@ namespace WxxyClient
 
             _root = new TableLayoutPanel();
             _root.Dock = DockStyle.Fill;
-            _root.BackColor = Palette.Canvas;
+            _root.BackColor = Color.Black;
             _root.ColumnCount = 1;
             _root.RowCount = 4;
             _root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
@@ -131,14 +135,19 @@ namespace WxxyClient
             header.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
             header.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
             header.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            header.BackColor = Color.Black;
+            _header = header;
+            header.Paint += Header_Paint;
             header.Margin = new Padding(S(4), 0, S(4), S(14));
 
             _lblHeaderTitle = CreateLabel("校园网助手", 17F, FontStyle.Bold, Palette.Ink);
+            _lblHeaderTitle.Visible = false;
             _lblHeaderTitle.Anchor = AnchorStyles.Left;
             _lblHeaderTitle.Margin = new Padding(0, 0, S(10), 0);
             header.Controls.Add(_lblHeaderTitle, 0, 0);
 
             _lblHeaderHint = CreateLabel("关闭窗口会隐藏到托盘", 9F, FontStyle.Regular, Palette.Caption);
+            _lblHeaderHint.Visible = false;
             _lblHeaderHint.Anchor = AnchorStyles.Left;
             _lblHeaderHint.AutoEllipsis = true;
             _lblHeaderHint.Margin = new Padding(0, S(4), S(8), 0);
@@ -150,6 +159,7 @@ namespace WxxyClient
             _btnSpeed.Margin = new Padding(0);
             _btnSpeed.TabIndex = 11;
             _btnSpeed.Click += delegate { _app.ShowSpeedTest(); };
+            _btnSpeed.Resize += delegate { CardPanel.ApplyRoundRegion(_btnSpeed, Math.Max(1f, _btnSpeed.Height / 2f / Math.Max(0.1f, _scale))); };
             header.Controls.Add(_btnSpeed, 2, 0);
             _root.Controls.Add(header, 0, 0);
 
@@ -423,7 +433,16 @@ namespace WxxyClient
             _txtLog.DetectUrls = false;
             _txtLog.Margin = new Padding(0);
             _txtLog.VScroll += delegate { _logPinnedBottom = IsScrolledToBottom(); };
+            _txtLog.Visible = false;
             _logHost.Controls.Add(_txtLog);
+            _logPaint = new Panel();
+            _logPaint.BackColor = Palette.Inset;
+            _logPaint.Location = new Point(0, 0);
+            _logPaint.Dock = DockStyle.Fill;
+            _logPaint.Paint += LogPaint_Paint;
+            _logPaint.MouseWheel += LogPaint_MouseWheel;
+            _logHost.Controls.Add(_logPaint);
+            _logPaint.BringToFront();
             logLayout.Controls.Add(_logHost, 0, 1);
 
             _cardLog.Controls.Add(logLayout);
@@ -435,7 +454,7 @@ namespace WxxyClient
 
         private Label CreateLabel(string text, float size, FontStyle style, Color fore)
         {
-            Label l = new Label();
+            Label l = new GlassLabel();
             l.AutoSize = true;
             l.Text = text;
             l.UseMnemonic = false;
@@ -448,7 +467,7 @@ namespace WxxyClient
 
         private LinkLabel CreateLink(string text)
         {
-            LinkLabel l = new LinkLabel();
+            LinkLabel l = new GlassLinkLabel();
             l.AutoSize = true;
             l.Text = text;
             l.Font = UIFont(9F, FontStyle.Regular);
@@ -520,6 +539,69 @@ namespace WxxyClient
                 if (IsHandleCreated && !IsDisposed) BeginInvoke(new MethodInvoker(TrimMemory));
             }
             catch { }
+        }
+
+
+        private bool _glassApplied;
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct MARGINS
+        {
+            public int cxLeftWidth;
+            public int cxRightWidth;
+            public int cyTopHeight;
+            public int cyBottomHeight;
+        }
+
+        [DllImport("dwmapi.dll")]
+        private static extern int DwmExtendFrameIntoClientArea(IntPtr hWnd, ref MARGINS pMarInset);
+
+        [DllImport("dwmapi.dll")]
+        private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int attrValue, int attrSize);
+
+        private void ApplyGlassBackdrop()
+        {
+            if (!IsHandleCreated) return;
+            try
+            {
+                int build = Environment.OSVersion.Version.Build;
+                if (build >= 22621)
+                {
+                    int dark = 0;
+                    DwmSetWindowAttribute(Handle, 20, ref dark, sizeof(int));
+                    int corner = 2;
+                    DwmSetWindowAttribute(Handle, 33, ref corner, sizeof(int));
+                    int backdrop = 3; // DWMSBT_TRANSIENTWINDOW acrylic
+                    DwmSetWindowAttribute(Handle, 38, ref backdrop, sizeof(int));
+                }
+                MARGINS margins = new MARGINS();
+                margins.cxLeftWidth = -1;
+                margins.cxRightWidth = -1;
+                margins.cyTopHeight = -1;
+                margins.cyBottomHeight = -1;
+                DwmExtendFrameIntoClientArea(Handle, ref margins);
+                _glassApplied = true;
+            }
+            catch
+            {
+                _glassApplied = false;
+            }
+        }
+
+        protected override void OnHandleCreated(EventArgs e)
+        {
+            base.OnHandleCreated(e);
+            ApplyGlassBackdrop();
+        }
+
+        protected override void OnPaintBackground(PaintEventArgs e)
+        {
+            if (_glassApplied)
+            {
+                e.Graphics.Clear(Color.Black);
+                return;
+            }
+            base.OnPaintBackground(e);
         }
 
         protected override void OnLoad(EventArgs e)
@@ -699,6 +781,89 @@ namespace WxxyClient
             FitAccountCard();
             FitWindowToWorkingArea();
             LayoutLogViewport();
+            CardPanel.ApplyRoundRegion(_btnSpeed, Math.Max(8f, _btnSpeed.Height / (2f * Math.Max(0.1f, _scale))));
+            if (_header != null) _header.Invalidate();
+            if (_logPaint != null) _logPaint.Invalidate();
+        }
+
+        private void Header_Paint(object sender, PaintEventArgs e)
+        {
+            Graphics g = e.Graphics;
+            g.Clear(Color.Black);
+            g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
+            float x = 0;
+            if (_lblHeaderTitle != null)
+            {
+                SizeF sz = g.MeasureString(_lblHeaderTitle.Text, _lblHeaderTitle.Font);
+                using (SolidBrush b = new SolidBrush(Palette.Ink))
+                using (StringFormat sf = new StringFormat())
+                {
+                    sf.LineAlignment = StringAlignment.Center;
+                    sf.FormatFlags |= StringFormatFlags.NoWrap;
+                    g.DrawString(_lblHeaderTitle.Text, _lblHeaderTitle.Font, b, new RectangleF(0, 0, sz.Width + S(8), _header.Height), sf);
+                }
+                x = sz.Width + S(12);
+            }
+            if (_lblHeaderHint != null)
+            {
+                float right = _btnSpeed != null ? _btnSpeed.Left - S(10) : _header.Width;
+                float w = Math.Max(10, right - x);
+                using (SolidBrush b = new SolidBrush(Palette.Muted))
+                using (StringFormat sf = new StringFormat())
+                {
+                    sf.LineAlignment = StringAlignment.Center;
+                    sf.FormatFlags |= StringFormatFlags.NoWrap;
+                    sf.Trimming = StringTrimming.EllipsisCharacter;
+                    g.DrawString(_lblHeaderHint.Text, _lblHeaderHint.Font, b, new RectangleF(x, 0, w, _header.Height), sf);
+                }
+            }
+        }
+
+        private void LogPaint_MouseWheel(object sender, MouseEventArgs e)
+        {
+            int step = e.Delta > 0 ? -3 : 3;
+            _logScrollLine = Math.Max(0, _logScrollLine + step);
+            _logPinnedBottom = false;
+            if (_logPaint != null) _logPaint.Invalidate();
+        }
+
+        private void LogPaint_Paint(object sender, PaintEventArgs e)
+        {
+            Graphics g = e.Graphics;
+            g.Clear(Palette.Inset);
+            g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
+            if (_logLines == null || _logLines.Length == 0 || _txtLog == null) return;
+            Font font = _txtLog.Font;
+            int lineH = Math.Max(1, (int)Math.Ceiling(font.GetHeight(g)) + S(2));
+            int width = Math.Max(10, _logPaint.ClientSize.Width - S(8));
+            System.Collections.Generic.List<string> visual = new System.Collections.Generic.List<string>();
+            System.Collections.Generic.List<Color> colors = new System.Collections.Generic.List<Color>();
+            foreach (string line in _logLines)
+            {
+                Color col = ColorForLine(line);
+                string rest = line ?? "";
+                if (rest.Length == 0) { visual.Add(""); colors.Add(col); continue; }
+                while (rest.Length > 0)
+                {
+                    int fit = rest.Length;
+                    while (fit > 1 && g.MeasureString(rest.Substring(0, fit), font).Width > width) fit--;
+                    visual.Add(rest.Substring(0, fit));
+                    colors.Add(col);
+                    rest = rest.Substring(fit);
+                }
+            }
+            int visible = Math.Max(1, _logPaint.ClientSize.Height / lineH);
+            int maxScroll = Math.Max(0, visual.Count - visible);
+            if (_logPinnedBottom) _logScrollLine = maxScroll;
+            if (_logScrollLine > maxScroll) _logScrollLine = maxScroll;
+            int y = S(2);
+            for (int i = _logScrollLine; i < visual.Count; i++)
+            {
+                if (y >= _logPaint.ClientSize.Height) break;
+                using (SolidBrush b = new SolidBrush(colors[i]))
+                    g.DrawString(visual[i], font, b, S(4), y);
+                y += lineH;
+            }
         }
 
         protected override void OnResize(EventArgs e)
@@ -861,6 +1026,8 @@ namespace WxxyClient
             _lastLogVersion = version;
 
             string[] all = _app.LogTail(300);
+            _logLines = all ?? new string[0];
+            if (_logPaint != null) _logPaint.Invalidate();
             bool follow = force || _logPinnedBottom;
             int firstVisible = 0;
             try { firstVisible = _txtLog.GetCharIndexFromPosition(new Point(1, 1)); } catch { }
@@ -936,20 +1103,85 @@ namespace WxxyClient
     /// <summary>
     /// 白色圆角卡片容器，浅灰描边。
     /// </summary>
+
+    internal class GlassLabel : Label
+    {
+        public GlassLabel()
+        {
+            SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint |
+                     ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            PaintGlassText(this, e);
+        }
+
+        internal static void PaintGlassText(Control c, PaintEventArgs e)
+        {
+            Graphics g = e.Graphics;
+            Color back = c.BackColor;
+            if (back.A < 255 || back == Color.Transparent)
+                back = c.Parent != null ? c.Parent.BackColor : Color.White;
+            if (back.A < 255) back = Color.White;
+            g.Clear(back.R == 0 && back.G == 0 && back.B == 0 ? Color.Black : back);
+            g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
+            using (SolidBrush b = new SolidBrush(c.ForeColor.R == 0 && c.ForeColor.G == 0 && c.ForeColor.B == 0 ? Color.FromArgb(29, 29, 31) : c.ForeColor))
+            using (StringFormat sf = new StringFormat())
+            {
+                sf.Alignment = StringAlignment.Near;
+                sf.LineAlignment = StringAlignment.Center;
+                sf.FormatFlags |= StringFormatFlags.NoWrap;
+                sf.Trimming = StringTrimming.EllipsisCharacter;
+                g.DrawString(c.Text, c.Font, b, c.ClientRectangle, sf);
+            }
+        }
+    }
+
+    internal class GlassLinkLabel : LinkLabel
+    {
+        public GlassLinkLabel()
+        {
+            SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint |
+                     ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            GlassLabel.PaintGlassText(this, e);
+        }
+    }
+
     internal class CardPanel : Panel
     {
         public CardPanel()
         {
             SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint |
                      ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
-            BackColor = Palette.Canvas;
+            BackColor = Color.Black;
+            Resize += delegate { ApplyRoundRegion(this, 18f); };
+        }
+
+        internal static void ApplyRoundRegion(Control c, float radiusLogical)
+        {
+            if (c.Width <= 2 || c.Height <= 2) return;
+            float scale = 1f;
+            try { using (Graphics g = c.CreateGraphics()) scale = g.DpiX / 96f; } catch { }
+            if (scale <= 0f) scale = 1f;
+            float radius = radiusLogical * scale;
+            using (System.Drawing.Drawing2D.GraphicsPath path = StatusPanel.RoundedRect(new RectangleF(0, 0, c.Width, c.Height), radius))
+            {
+                Region old = c.Region;
+                c.Region = new Region(path);
+                if (old != null) old.Dispose();
+            }
         }
 
         protected override void OnPaint(PaintEventArgs e)
         {
             Graphics g = e.Graphics;
             g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
-            g.Clear(Palette.Canvas);
+            g.Clear(Color.Black);
             float s = g.DpiX / 96f;
             if (s <= 0f) s = 1f;
             RectangleF r = new RectangleF(0.5f, 0.5f, Width - 1.5f, Height - 1.5f);
