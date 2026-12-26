@@ -3,6 +3,7 @@ using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.IO;
 using System.Reflection;
+using System.Runtime.InteropServices;
 using System.Windows.Forms;
 
 namespace WxxyClient
@@ -56,6 +57,9 @@ namespace WxxyClient
 
     public static class IconFactory
     {
+        [DllImport("user32.dll", SetLastError = true)]
+        private static extern bool DestroyIcon(IntPtr hIcon);
+
         public static Icon Create(Color color)
         {
             const int size = 48;
@@ -95,9 +99,19 @@ namespace WxxyClient
                 }
             }
             IntPtr h = bmp.GetHicon();
-            Icon icon = Icon.FromHandle(h);
             bmp.Dispose();
-            return icon;
+            try
+            {
+                // Icon.FromHandle 不拥有句柄；克隆一份独立副本后立即释放原始句柄，避免 GDI 句柄泄漏
+                using (Icon tmp = Icon.FromHandle(h))
+                {
+                    return (Icon)tmp.Clone();
+                }
+            }
+            finally
+            {
+                DestroyIcon(h);
+            }
         }
     }
 }

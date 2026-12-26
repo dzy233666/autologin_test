@@ -14,6 +14,19 @@ namespace WxxyClient
         public static readonly Color Mint = Color.FromArgb(0, 212, 170);
         public static readonly Color Yellow = Color.FromArgb(255, 204, 0);
         public static readonly Color Ochre = Color.FromArgb(180, 87, 0);
+
+        // 柔和的中性色：用于新版设置窗口的背景、卡片与描边
+        public static readonly Color Canvas = Color.FromArgb(246, 247, 249);
+        public static readonly Color Card = Color.FromArgb(255, 255, 255);
+        public static readonly Color Line = Color.FromArgb(226, 228, 233);
+        public static readonly Color LineStrong = Color.FromArgb(206, 209, 216);
+        public static readonly Color Ink = Color.FromArgb(24, 24, 27);
+        public static readonly Color Muted = Color.FromArgb(113, 113, 122);
+        public static readonly Color Accent = Color.FromArgb(24, 24, 27);
+        public static readonly Color Green = Color.FromArgb(16, 163, 127);
+        public static readonly Color Amber = Color.FromArgb(217, 145, 0);
+        public static readonly Color Red = Color.FromArgb(220, 60, 80);
+        public static readonly Color Gray = Color.FromArgb(156, 163, 175);
     }
 
     /// <summary>
@@ -60,27 +73,27 @@ namespace WxxyClient
         {
             if (!Enabled)
             {
-                back = Palette.White;
-                fore = Palette.Black;
-                border = Palette.Black;
+                back = Palette.Canvas;
+                fore = Palette.Gray;
+                border = Palette.Line;
                 return;
             }
             if (_pressed)
             {
-                back = Palette.Pink;
-                fore = Palette.White;
-                border = Palette.Pink;
+                back = _style == ButtonStyle.Primary ? Color.FromArgb(63, 63, 70) : Color.FromArgb(228, 230, 235);
+                fore = _style == ButtonStyle.Primary ? Palette.White : Palette.Ink;
+                border = _style == ButtonStyle.Primary ? back : Palette.LineStrong;
                 return;
             }
             switch (_style)
             {
                 case ButtonStyle.Primary:
-                    if (_hover) { back = Palette.White; fore = Palette.Black; border = Palette.Black; }
-                    else { back = Palette.Black; fore = Palette.White; border = Palette.Black; }
+                    if (_hover) { back = Color.FromArgb(52, 52, 58); fore = Palette.White; border = back; }
+                    else { back = Palette.Accent; fore = Palette.White; border = back; }
                     break;
                 case ButtonStyle.Secondary:
-                    if (_hover) { back = Palette.Black; fore = Palette.White; border = Palette.Black; }
-                    else { back = Palette.White; fore = Palette.Black; border = Palette.Black; }
+                    if (_hover) { back = Color.FromArgb(240, 241, 244); fore = Palette.Ink; border = Palette.LineStrong; }
+                    else { back = Palette.White; fore = Palette.Ink; border = Palette.LineStrong; }
                     break;
                 default:
                     if (_hover) { back = Palette.White; fore = Palette.Black; border = Palette.White; }
@@ -225,28 +238,25 @@ namespace WxxyClient
             Graphics g = e.Graphics;
             float s = g.DpiX / 96f;
             if (s <= 0f) s = 1f;
-            int bw = Math.Max(2, (int)Math.Round(2f * s));
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            Color parentBack = Parent != null ? Parent.BackColor : Palette.Canvas;
+            g.Clear(parentBack);
 
-            using (SolidBrush b = new SolidBrush(_curBorder))
+            RectangleF r = new RectangleF(0.5f, 0.5f, Width - 1.5f, Height - 1.5f);
+            using (GraphicsPath path = StatusPanel.RoundedRect(r, 7f * s))
             {
-                g.FillRectangle(b, ClientRectangle);
-            }
-            if (Width > bw * 2 && Height > bw * 2)
-            {
-                using (SolidBrush b = new SolidBrush(_curBack))
-                {
-                    g.FillRectangle(b, bw, bw, Width - bw * 2, Height - bw * 2);
-                }
+                using (SolidBrush b = new SolidBrush(_curBack)) g.FillPath(b, path);
+                using (Pen p = new Pen(_curBorder, Math.Max(1f, s))) g.DrawPath(p, path);
             }
             int padX = Math.Max(4, (int)Math.Round(6f * s));
             TextRenderer.DrawText(g, Text, Font,
-                new Rectangle(padX, bw, Math.Max(0, Width - padX * 2), Math.Max(0, Height - bw * 2)), _curFore,
+                new Rectangle(padX, 0, Math.Max(0, Width - padX * 2), Height), _curFore,
                 TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter |
                 TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
 
             if (Focused && Enabled)
             {
-                int inset = bw + Math.Max(2, (int)Math.Round(3f * s));
+                int inset = Math.Max(3, (int)Math.Round(4f * s));
                 ControlPaint.DrawFocusRectangle(g, new Rectangle(inset, inset,
                     Math.Max(0, Width - inset * 2), Math.Max(0, Height - inset * 2)), _curFore, _curBack);
             }
@@ -358,101 +368,81 @@ namespace WxxyClient
         protected override void OnPaint(PaintEventArgs e)
         {
             Graphics g = e.Graphics;
-            Color back, knob, border = Palette.Black;
-            if (!Enabled)
-            {
-                back = Palette.White;
-                knob = Palette.Black;
-            }
-            else if (_pressed)
-            {
-                back = Palette.Pink;
-                knob = Palette.White;
-            }
-            else if (_hover)
-            {
-                back = _checked ? Palette.White : Palette.Black;
-                knob = _checked ? Palette.Black : Palette.White;
-            }
-            else
-            {
-                back = _checked ? Palette.Black : Palette.White;
-                knob = _checked ? Palette.White : Palette.Black;
-            }
-
-            using (SolidBrush b = new SolidBrush(border)) g.FillRectangle(b, ClientRectangle);
             float s = g.DpiX / 96f;
             if (s <= 0f) s = 1f;
-            int bw = Math.Max(2, (int)Math.Round(2f * s));
-            int pad = Math.Max(2, (int)Math.Round(4f * s));
-            if (Width > bw * 2 && Height > bw * 2)
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            g.Clear(Parent != null ? Parent.BackColor : Palette.Card);
+
+            Color track, knob;
+            if (!Enabled) { track = Palette.Line; knob = Palette.White; }
+            else if (_checked) { track = _hover ? Color.FromArgb(52, 52, 58) : Palette.Accent; knob = Palette.White; }
+            else { track = _hover ? Palette.LineStrong : Color.FromArgb(214, 216, 222); knob = Palette.White; }
+
+            RectangleF r = new RectangleF(0.5f, 0.5f, Width - 1.5f, Height - 1.5f);
+            using (GraphicsPath path = StatusPanel.RoundedRect(r, r.Height / 2f))
+            using (SolidBrush b = new SolidBrush(track))
             {
-                using (SolidBrush b = new SolidBrush(back)) g.FillRectangle(b, bw, bw, Width - bw * 2, Height - bw * 2);
-                int knobSize = Math.Max(6, Height - 2 * (bw + pad));
-                int kx = _checked ? Width - bw - pad - knobSize : bw + pad;
-                int ky = bw + pad;
-                using (SolidBrush b = new SolidBrush(knob)) g.FillRectangle(b, kx, ky, knobSize, knobSize);
+                g.FillPath(b, path);
+            }
+            float pad = Math.Max(2f, 3f * s);
+            float knobSize = Math.Max(6f, Height - 2f * pad);
+            float kx = _checked ? Width - pad - knobSize : pad;
+            using (SolidBrush b = new SolidBrush(knob))
+            {
+                g.FillEllipse(b, kx, pad, knobSize, knobSize);
             }
             if (Focused && Enabled)
             {
-                int inset = bw;
-                ControlPaint.DrawFocusRectangle(g, new Rectangle(inset, inset,
-                    Math.Max(0, Width - inset * 2), Math.Max(0, Height - inset * 2)), Palette.White, Palette.Black);
+                using (Pen p = new Pen(Palette.Gray, 1f))
+                using (GraphicsPath path = StatusPanel.RoundedRect(r, r.Height / 2f))
+                {
+                    g.DrawPath(p, path);
+                }
             }
         }
     }
 
     /// <summary>
-    /// 白底状态主视觉 + 右侧薄荷青数据块：大号黑色状态词、彩色状态标签、黑字压在薄荷块上的数据。
+    /// 紧凑状态卡片：白色圆角卡片 + 彩色状态圆点 + 中文状态标题 + 一行浅色元数据（IP / 最后检测 / 上次登录）。
     /// </summary>
     public class StatusPanel : Panel
     {
         private string _title = "未接入校园网";
-        private string _tag = "OFFLINE";
         private string _detail = "等待启动";
         private string _ip = "-";
         private string _lastCheck = "-";
         private string _lastLogin = "-";
-        private Color _tagBack = Palette.Black;
-        private Color _tagFore = Palette.White;
+        private Color _dot = Palette.Gray;
 
-        // 按 DPI 缓存的字体，避免每次重绘都新建 Font 资源
-        private Font _tagFont, _titleFont, _detailFont, _labelFont, _valueFont;
+        private Font _titleFont, _detailFont, _metaFont;
         private float _fontScale = -1f;
 
         public StatusPanel()
         {
             SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint |
                      ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
-            BackColor = Palette.White;
+            BackColor = Palette.Canvas;
         }
 
         public void SetStatus(MonitorStatus st, bool paused)
         {
-            string title, tag;
-            Color tagBack, tagFore;
+            string title;
+            Color dot;
             string state = st == null ? "" : (st.State == null ? "" : st.State);
 
             switch (state)
             {
-                case "Online":
-                    title = "已在线"; tag = "ONLINE"; tagBack = Palette.Mint; tagFore = Palette.Black; break;
-                case "NeedLogin":
-                    title = "需要登录"; tag = "NEED LOGIN"; tagBack = Palette.Yellow; tagFore = Palette.Black; break;
-                case "LoggingIn":
-                    title = "正在登录"; tag = "LOGGING IN"; tagBack = Palette.Yellow; tagFore = Palette.Black; break;
-                case "Error":
-                    title = "异常"; tag = "ERROR"; tagBack = Palette.Ochre; tagFore = Palette.White; break;
-                case "Paused":
-                    title = "已暂停"; tag = "PAUSED"; tagBack = Palette.Black; tagFore = Palette.White; break;
-                case "Idle":
-                    title = "未接入校园网"; tag = "OFFLINE"; tagBack = Palette.Black; tagFore = Palette.White; break;
-                default:
-                    title = "未配置"; tag = "NOT SET"; tagBack = Palette.Black; tagFore = Palette.White; break;
+                case "Online": title = "已在线"; dot = Palette.Green; break;
+                case "NeedLogin": title = "需要登录"; dot = Palette.Amber; break;
+                case "LoggingIn": title = "正在登录"; dot = Palette.Amber; break;
+                case "Error": title = "异常"; dot = Palette.Red; break;
+                case "Paused": title = "已暂停"; dot = Palette.Gray; break;
+                case "Idle": title = "未接入校园网"; dot = Palette.Gray; break;
+                default: title = "未配置"; dot = Palette.Gray; break;
             }
             if (paused && state != "LoggingIn")
             {
-                title = "已暂停"; tag = "PAUSED"; tagBack = Palette.Black; tagFore = Palette.White;
+                title = "已暂停"; dot = Palette.Gray;
             }
 
             string detail = st == null || st.Detail == null ? "" : st.Detail;
@@ -466,36 +456,32 @@ namespace WxxyClient
                     lastLogin = lastLogin + "（" + st.LastLoginSeconds.ToString("0.0") + "s）";
             }
 
-            if (title == _title && tag == _tag && detail == _detail &&
+            if (title == _title && detail == _detail &&
                 ip == _ip && lastCheck == _lastCheck && lastLogin == _lastLogin &&
-                tagBack.ToArgb() == _tagBack.ToArgb() && tagFore.ToArgb() == _tagFore.ToArgb())
+                dot.ToArgb() == _dot.ToArgb())
             {
                 return;
             }
-            _title = title; _tag = tag; _tagBack = tagBack; _tagFore = tagFore;
+            _title = title; _dot = dot;
             _detail = detail; _ip = ip; _lastCheck = lastCheck; _lastLogin = lastLogin;
             Invalidate();
         }
 
         private void EnsureFonts(float s)
         {
-            if (_tagFont != null && Math.Abs(_fontScale - s) < 0.001f) return;
+            if (_titleFont != null && Math.Abs(_fontScale - s) < 0.001f) return;
             DisposeFonts();
             _fontScale = s;
-            _tagFont = new Font("Microsoft YaHei UI", 15f * s, FontStyle.Bold, GraphicsUnit.Pixel);
-            _titleFont = new Font("Microsoft YaHei UI", 50f * s, FontStyle.Bold, GraphicsUnit.Pixel);
-            _detailFont = new Font("Microsoft YaHei UI", 20f * s, FontStyle.Regular, GraphicsUnit.Pixel);
-            _labelFont = new Font("Microsoft YaHei UI", 17f * s, FontStyle.Regular, GraphicsUnit.Pixel);
-            _valueFont = new Font("Microsoft YaHei UI", 22f * s, FontStyle.Bold, GraphicsUnit.Pixel);
+            _titleFont = new Font("Microsoft YaHei UI", 22f * s, FontStyle.Bold, GraphicsUnit.Pixel);
+            _detailFont = new Font("Microsoft YaHei UI", 13f * s, FontStyle.Regular, GraphicsUnit.Pixel);
+            _metaFont = new Font("Microsoft YaHei UI", 12f * s, FontStyle.Regular, GraphicsUnit.Pixel);
         }
 
         private void DisposeFonts()
         {
-            if (_tagFont != null) { _tagFont.Dispose(); _tagFont = null; }
             if (_titleFont != null) { _titleFont.Dispose(); _titleFont = null; }
             if (_detailFont != null) { _detailFont.Dispose(); _detailFont = null; }
-            if (_labelFont != null) { _labelFont.Dispose(); _labelFont = null; }
-            if (_valueFont != null) { _valueFont.Dispose(); _valueFont = null; }
+            if (_metaFont != null) { _metaFont.Dispose(); _metaFont = null; }
             _fontScale = -1f;
         }
 
@@ -505,79 +491,70 @@ namespace WxxyClient
             base.Dispose(disposing);
         }
 
+        internal static GraphicsPath RoundedRect(RectangleF r, float radius)
+        {
+            GraphicsPath path = new GraphicsPath();
+            float d = radius * 2f;
+            if (d <= 0f || r.Width <= d || r.Height <= d)
+            {
+                path.AddRectangle(r);
+                return path;
+            }
+            path.AddArc(r.X, r.Y, d, d, 180, 90);
+            path.AddArc(r.Right - d, r.Y, d, d, 270, 90);
+            path.AddArc(r.Right - d, r.Bottom - d, d, d, 0, 90);
+            path.AddArc(r.X, r.Bottom - d, d, d, 90, 90);
+            path.CloseFigure();
+            return path;
+        }
+
         protected override void OnPaint(PaintEventArgs e)
         {
             Graphics g = e.Graphics;
             g.SmoothingMode = SmoothingMode.AntiAlias;
-            g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
-            g.Clear(Palette.White);
+            g.TextRenderingHint = TextRenderingHint.ClearTypeGridFit;
+            g.Clear(BackColor);
 
-            // 只按屏幕 DPI 缩放，不随窗口宽度缩字号，避免拉窄时文字变小
             float s = g.DpiX / 96f;
             if (s <= 0f) s = 1f;
-            float widthL = Width / s;
-            float blockWL = Math.Max(320f, Math.Min(460f, widthL * 0.4f));
-            float blockW = blockWL * s;
-            float blockX = Width - blockW;
-            float leftW = Math.Max(220f * s, blockX - 28f * s);
-
-            using (SolidBrush mint = new SolidBrush(Palette.Mint))
-            {
-                g.FillRectangle(mint, blockX, 0f, blockW, Height);
-            }
-
             EnsureFonts(s);
+
+            RectangleF card = new RectangleF(0.5f, 0.5f, Width - 1.5f, Height - 1.5f);
+            using (GraphicsPath path = RoundedRect(card, 10f * s))
+            using (SolidBrush b = new SolidBrush(Palette.Card))
+            using (Pen p = new Pen(Palette.Line, Math.Max(1f, s)))
             {
-                Font tagFont = _tagFont;
-                Font titleFont = _titleFont;
-                Font detailFont = _detailFont;
-                Font labelFont = _labelFont;
-                Font valueFont = _valueFont;
-                // 状态标签
-                float tagW;
-                using (StringFormat measure = new StringFormat(StringFormat.GenericTypographic))
-                {
-                    measure.FormatFlags |= StringFormatFlags.NoWrap;
-                    tagW = g.MeasureString(_tag, tagFont, 1000, measure).Width;
-                }
-                float tagRectW = tagW + 26f * s;
-                RectangleF tagRect = new RectangleF(0f, 4f * s, tagRectW, 32f * s);
-                using (SolidBrush b = new SolidBrush(_tagBack))
-                {
-                    g.FillRectangle(b, tagRect);
-                }
-                DrawText(g, _tag, tagFont, _tagFore, tagRect, StringAlignment.Center, false);
-
-                // 状态大标题与说明
-                DrawText(g, _title, titleFont, Palette.Black,
-                    new RectangleF(0f, 40f * s, leftW, 68f * s), StringAlignment.Near, true);
-                DrawText(g, _detail, detailFont, Palette.Black,
-                    new RectangleF(0f, 110f * s, leftW, 30f * s), StringAlignment.Near, true);
-
-                // 右侧数据列：17px 标签 + 22px 粗体数值，全部黑字压薄荷底
-                float labelX = blockX + 20f * s;
-                float rightEdge = Width - 20f * s;
-                float valueX = blockX + 116f * s;
-                float valueW = rightEdge - valueX;
-                float rowH = 42f * s;
-                float labelW = valueX - labelX - 6f * s;
-                float rowY0 = 17f * s;
-
-                DrawDataRow(g, labelFont, valueFont, "本机 IP", _ip, labelX, labelW, valueX, valueW, rowY0, rowH);
-                DrawDataRow(g, labelFont, valueFont, "最后检测", _lastCheck, labelX, labelW, valueX, valueW, rowY0 + rowH, rowH);
-                DrawDataRow(g, labelFont, valueFont, "上次登录", _lastLogin, labelX, labelW, valueX, valueW, rowY0 + rowH * 2f, rowH);
+                g.FillPath(b, path);
+                g.DrawPath(p, path);
             }
-        }
 
-        private static void DrawDataRow(Graphics g, Font labelFont, Font valueFont, string label, string value,
-            float labelX, float labelW, float valueX, float valueW, float y, float h)
-        {
-            DrawText(g, label, labelFont, Palette.Black, new RectangleF(labelX, y, labelW, h), StringAlignment.Near, true);
-            DrawText(g, value, valueFont, Palette.Black, new RectangleF(valueX, y, valueW, h), StringAlignment.Far, true);
+            float padX = 16f * s;
+            float dotSize = 12f * s;
+            float dotY = 18f * s;
+            using (SolidBrush halo = new SolidBrush(Color.FromArgb(40, _dot)))
+            {
+                g.FillEllipse(halo, padX - 4f * s, dotY - 4f * s, dotSize + 8f * s, dotSize + 8f * s);
+            }
+            using (SolidBrush b = new SolidBrush(_dot))
+            {
+                g.FillEllipse(b, padX, dotY, dotSize, dotSize);
+            }
+
+            float textX = padX + dotSize + 10f * s;
+            float textW = Math.Max(10f, Width - textX - padX);
+            DrawText(g, _title, _titleFont, Palette.Ink, new RectangleF(textX, 8f * s, textW, 32f * s), StringAlignment.Near);
+            DrawText(g, _detail, _detailFont, Palette.Muted, new RectangleF(textX, 40f * s, textW, 20f * s), StringAlignment.Near);
+
+            using (Pen p = new Pen(Palette.Line, 1f))
+            {
+                g.DrawLine(p, padX, 68f * s, Width - padX, 68f * s);
+            }
+            string meta = "IP " + _ip + "    最后检测 " + _lastCheck + "    上次登录 " + _lastLogin;
+            DrawText(g, meta, _metaFont, Palette.Muted, new RectangleF(padX, 70f * s, Math.Max(10f, Width - padX * 2f), 24f * s), StringAlignment.Near);
         }
 
         private static void DrawText(Graphics g, string text, Font font, Color color,
-            RectangleF rect, StringAlignment align, bool ellipsis)
+            RectangleF rect, StringAlignment align)
         {
             using (SolidBrush b = new SolidBrush(color))
             using (StringFormat sf = new StringFormat(StringFormat.GenericTypographic))
@@ -585,7 +562,7 @@ namespace WxxyClient
                 sf.Alignment = align;
                 sf.LineAlignment = StringAlignment.Center;
                 sf.FormatFlags |= StringFormatFlags.NoWrap;
-                sf.Trimming = ellipsis ? StringTrimming.EllipsisCharacter : StringTrimming.None;
+                sf.Trimming = StringTrimming.EllipsisCharacter;
                 g.DrawString(text ?? "", font, b, rect, sf);
             }
         }

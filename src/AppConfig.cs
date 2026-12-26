@@ -54,12 +54,48 @@ namespace WxxyClient
                     }
                 }
             }
-            catch { cfg = null; }
+            catch (Exception ex)
+            {
+                cfg = null;
+                TaskHelper.LogSetup("config.json 解析失败，已使用默认配置：" + ex.Message);
+            }
 
             if (cfg == null) cfg = new AppConfig();
             cfg.ConfigPath = path;
             cfg.Normalize(dir);
+            cfg.MigratePlainPassword();
             return cfg;
+        }
+
+        // 旧配置里若残留明文密码：转成 DPAPI 加密保存，并清空明文。
+        private void MigratePlainPassword()
+        {
+            if (string.IsNullOrEmpty(PasswordPlain)) return;
+            try
+            {
+                if (string.IsNullOrEmpty(PasswordEncrypted))
+                {
+                    string enc = Dpapi.Protect(PasswordPlain);
+                    if (string.IsNullOrEmpty(enc)) return;
+                    PasswordEncrypted = enc;
+                }
+                PasswordPlain = "";
+                Save();
+                TaskHelper.LogSetup("已将 config.json 中的明文密码迁移为 DPAPI 加密存储。");
+            }
+            catch (Exception ex)
+            {
+                TaskHelper.LogSetup("明文密码迁移失败：" + ex.Message);
+            }
+        }
+
+        // 日志中展示学号时脱敏：保留前 3 位和后 2 位，中间用 **** 代替。
+        public static string MaskAccount(string account)
+        {
+            if (string.IsNullOrEmpty(account)) return "";
+            account = account.Trim();
+            if (account.Length <= 5) return new string('*', account.Length);
+            return account.Substring(0, 3) + "****" + account.Substring(account.Length - 2);
         }
 
         public void Normalize(string baseDir)

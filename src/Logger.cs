@@ -44,6 +44,16 @@ namespace WxxyClient
             }
         }
 
+        // 只清空界面显示，不删除日志文件
+        public void ClearView()
+        {
+            lock (_lock)
+            {
+                _lines.Clear();
+                _version++;
+            }
+        }
+
         public string[] Tail(int count)
         {
             lock (_lock)
@@ -60,14 +70,38 @@ namespace WxxyClient
             try
             {
                 if (!File.Exists(_path)) return;
-                FileInfo fi = new FileInfo(_path);
-                if (fi.Length > MaxBytes) return;
-                string[] all = File.ReadAllLines(_path, Encoding.UTF8);
+                // 大文件只从末尾读取最后一段，避免日志超过 1MB 时界面日志为空
+                const int tailBytes = 256 * 1024;
+                byte[] buf;
+                long startPos;
+                using (FileStream fs = new FileStream(_path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+                {
+                    startPos = Math.Max(0, fs.Length - tailBytes);
+                    fs.Seek(startPos, SeekOrigin.Begin);
+                    int len = (int)(fs.Length - startPos);
+                    buf = new byte[len];
+                    int read = 0;
+                    while (read < len)
+                    {
+                        int n = fs.Read(buf, read, len - read);
+                        if (n <= 0) break;
+                        read += n;
+                    }
+                }
+                string text = Encoding.UTF8.GetString(buf);
+                if (startPos > 0)
+                {
+                    // 丢掉可能被截断的第一行
+                    int nl = text.IndexOf('\n');
+                    text = nl >= 0 ? text.Substring(nl + 1) : "";
+                }
+                string[] all = text.Replace("\r\n", "\n").Split('\n');
                 int start = all.Length - 200;
                 if (start < 0) start = 0;
                 for (int i = start; i < all.Length; i++)
                 {
-                    if (!string.IsNullOrEmpty(all[i])) _lines.Add(all[i]);
+                    string line = all[i].TrimEnd('\r');
+                    if (!string.IsNullOrEmpty(line)) _lines.Add(line);
                 }
             }
             catch { }

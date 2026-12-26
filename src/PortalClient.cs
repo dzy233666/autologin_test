@@ -47,6 +47,21 @@ namespace WxxyClient
             }
             result.SourceIp = src.ToString();
 
+            // 代理 / VPN 的 TUN 虚拟网卡（常见 198.18.0.0/15）接管了到认证服务器的路由：
+            // 此时登录请求不会真正到达校园网，反复尝试只会失败。
+            if (Net.IsTunAddress(src))
+            {
+                IPAddress physical = Net.FindPhysicalIpv4(_cfg.PortalHost);
+                if (physical == null || physical.GetAddressBytes()[0] != 10)
+                {
+                    result.Status = "proxy";
+                    result.Message = "检测到代理/VPN 虚拟网卡（" + src + "），已跳过登录";
+                    return result;
+                }
+                // 找到物理网卡上的校园网地址，改用它作为 wlan_user_ip
+                result.SourceIp = physical.ToString();
+            }
+
             string account = ",0," + _cfg.AccountId + _cfg.OperatorSuffix;
             string url = "http://" + _cfg.PortalHost + ":" + _cfg.PortalPort + "/eportal/portal/login" +
                          "?callback=dr1003&login_method=1" +

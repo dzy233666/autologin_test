@@ -1,31 +1,35 @@
 using System;
 using System.Drawing;
+using System.Runtime.InteropServices;
 using System.Windows.Forms;
 using AInput = AntdUI.Input;
 using ASelect = AntdUI.Select;
 using ASelectItem = AntdUI.SelectItem;
-using APanel = AntdUI.Panel;
 
 namespace WxxyClient
 {
+    /// <summary>
+    /// 设置窗口：紧凑、可缩放；使用 TableLayoutPanel / Dock 布局，缩放时不会重叠或裁切。
+    /// </summary>
     public class MainForm : Form
     {
         private readonly TrayApp _app;
         private float _scale = 1f;
         private bool _uiReady;
 
+        private TableLayoutPanel _root;
         private Label _lblHeaderTitle;
         private Label _lblHeaderHint;
         private StatusPanel _statusPanel;
-        private Panel _rule1;
+
+        private Panel _cardAccount;
+        private TableLayoutPanel _accountGrid;
         private Label _lblAccountTitle;
-        private Label _lblAccountHint;
         private Label _lblOperator;
         private Label _lblAccount;
         private Label _lblPassword;
         private Label _lblAutoStart;
         private Label _lblNotify;
-        private Label _lblLogTitle;
         private Label _lblSaved;
 
         private ASelect _cmbOperator;
@@ -35,18 +39,22 @@ namespace WxxyClient
         private FlatButton _btnSave;
         private FlatButton _btnLogin;
         private FlatButton _btnPause;
-        private FlatButton _btnExit;
         private FlatButton _btnSpeed;
-        private FlatButton _btnOpenLog;
         private FlatSwitch _swAutoStart;
         private FlatSwitch _swNotify;
-        private APanel _cardLog;
-        private TextBox _txtLog;
-        private Panel _rule2;
+
+        private Panel _cardLog;
+        private Label _lblLogTitle;
+        private LinkLabel _lnkCopy;
+        private LinkLabel _lnkClear;
+        private LinkLabel _lnkOpenLog;
+        private RichTextBox _txtLog;
 
         private Timer _savedTimer;
         private long _lastLogVersion = -1;
         private bool _suppressAutoStart;
+        private bool _suppressNotify;
+        private bool _logPinnedBottom = true;
 
         private static readonly string[] OperatorSuffixes = new string[] { "@telecom", "@cmcc", "@unicom", "" };
 
@@ -55,7 +63,6 @@ namespace WxxyClient
             _app = app;
             _scale = GetDpiScale();
             InitializeUi();
-            LayoutUi();
             LoadFromConfig();
             UpdateStatus(app.Status, app.Paused);
             RefreshLog(true);
@@ -87,170 +94,327 @@ namespace WxxyClient
 
         private void InitializeUi()
         {
+            SuspendLayout();
             Text = "校园网助手";
             StartPosition = FormStartPosition.CenterScreen;
             FormBorderStyle = FormBorderStyle.Sizable;
             MaximizeBox = true;
             MinimizeBox = true;
-            ClientSize = new Size(S(800), S(800));
-            BackColor = Palette.White;
-            Font = UIFont(12F, FontStyle.Regular);
+            ClientSize = new Size(S(520), S(640));
+            BackColor = Palette.Canvas;
+            Font = UIFont(9.5F, FontStyle.Regular);
             AutoScaleMode = AutoScaleMode.None;
             DoubleBuffered = true;
             try { Icon = AppIcon.GetAppIcon(); } catch { }
 
+            _root = new TableLayoutPanel();
+            _root.Dock = DockStyle.Fill;
+            _root.BackColor = Palette.Canvas;
+            _root.ColumnCount = 1;
+            _root.RowCount = 4;
+            _root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
+            _root.RowStyles.Add(new RowStyle(SizeType.AutoSize));      // 标题
+            _root.RowStyles.Add(new RowStyle(SizeType.Absolute, S(100))); // 状态卡片
+            _root.RowStyles.Add(new RowStyle(SizeType.AutoSize));      // 账号配置
+            _root.RowStyles.Add(new RowStyle(SizeType.Percent, 100f)); // 日志
+            Controls.Add(_root);
+
             // ---------- 标题行 ----------
-            _lblHeaderTitle = CreateAutoLabel("校园网助手", 19F, FontStyle.Bold, Palette.Black, Palette.White);
-            Controls.Add(_lblHeaderTitle);
+            TableLayoutPanel header = new TableLayoutPanel();
+            header.Dock = DockStyle.Fill;
+            header.AutoSize = true;
+            header.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+            header.ColumnCount = 3;
+            header.RowCount = 1;
+            header.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            header.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
+            header.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            header.Margin = new Padding(0, 0, 0, S(10));
 
-            _lblHeaderHint = CreateAutoLabel("关闭窗口会隐藏到托盘；右键托盘图标可再次打开或退出",
-                12F, FontStyle.Regular, Palette.Black, Palette.White);
-            Controls.Add(_lblHeaderHint);
+            _lblHeaderTitle = CreateLabel("校园网助手", 15F, FontStyle.Bold, Palette.Ink);
+            _lblHeaderTitle.Anchor = AnchorStyles.Left;
+            _lblHeaderTitle.Margin = new Padding(0, 0, S(10), 0);
+            header.Controls.Add(_lblHeaderTitle, 0, 0);
 
-            // ---------- 状态主视觉 + 薄荷数据块 ----------
+            _lblHeaderHint = CreateLabel("关闭窗口会隐藏到托盘", 9F, FontStyle.Regular, Palette.Muted);
+            _lblHeaderHint.Anchor = AnchorStyles.Left;
+            _lblHeaderHint.AutoEllipsis = true;
+            _lblHeaderHint.Margin = new Padding(0, S(4), S(8), 0);
+            header.Controls.Add(_lblHeaderHint, 1, 0);
+
+            _btnSpeed = CreateButton("一键测速", FlatButton.ButtonStyle.Secondary, 9F);
+            _btnSpeed.Size = new Size(S(84), S(30));
+            _btnSpeed.Anchor = AnchorStyles.Right;
+            _btnSpeed.Margin = new Padding(0);
+            _btnSpeed.TabIndex = 11;
+            _btnSpeed.Click += delegate { _app.ShowSpeedTest(); };
+            header.Controls.Add(_btnSpeed, 2, 0);
+            _root.Controls.Add(header, 0, 0);
+
+            // ---------- 状态卡片 ----------
             _statusPanel = new StatusPanel();
             _statusPanel.TabStop = false;
-            Controls.Add(_statusPanel);
+            _statusPanel.Dock = DockStyle.Fill;
+            _statusPanel.Margin = new Padding(0, 0, 0, S(10));
+            _root.Controls.Add(_statusPanel, 0, 1);
 
-            // ---------- 账号配置 ----------
-            _rule1 = CreateRule();
-            Controls.Add(_rule1);
+            // ---------- 账号配置卡片 ----------
+            _cardAccount = new CardPanel();
+            _cardAccount.Dock = DockStyle.Fill;
+            _cardAccount.AutoSize = true;
+            _cardAccount.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+            _cardAccount.Padding = new Padding(S(14), S(12), S(14), S(12));
+            _cardAccount.Margin = new Padding(0, 0, 0, S(10));
 
-            _lblAccountTitle = CreateAutoLabel("账号配置", 17F, FontStyle.Bold, Palette.Black, Palette.White);
-            Controls.Add(_lblAccountTitle);
+            _accountGrid = new TableLayoutPanel();
+            _accountGrid.Dock = DockStyle.Top;
+            _accountGrid.AutoSize = true;
+            _accountGrid.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+            _accountGrid.BackColor = Palette.Card;
+            _accountGrid.ColumnCount = 4;
+            _accountGrid.RowCount = 6;
+            _accountGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50f));
+            _accountGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, S(10)));
+            _accountGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50f));
+            _accountGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, S(84)));
+            for (int i = 0; i < 6; i++) _accountGrid.RowStyles.Add(new RowStyle(SizeType.AutoSize));
 
-            _lblAccountHint = CreateAutoLabel("保存后立即生效", 12F, FontStyle.Regular, Palette.Black, Palette.White);
-            Controls.Add(_lblAccountHint);
+            _lblAccountTitle = CreateLabel("账号配置", 11F, FontStyle.Bold, Palette.Ink);
+            _lblAccountTitle.Margin = new Padding(0, 0, 0, S(8));
+            _accountGrid.Controls.Add(_lblAccountTitle, 0, 0);
+            _accountGrid.SetColumnSpan(_lblAccountTitle, 4);
 
-            _lblOperator = CreateAutoLabel("运营商", 12F, FontStyle.Bold, Palette.Black, Palette.White);
-            Controls.Add(_lblOperator);
+            _lblOperator = CreateLabel("运营商", 9F, FontStyle.Regular, Palette.Muted);
+            _lblOperator.Margin = new Padding(0, 0, 0, S(4));
+            _accountGrid.Controls.Add(_lblOperator, 0, 1);
 
-            _lblAccount = CreateAutoLabel("学号", 12F, FontStyle.Bold, Palette.Black, Palette.White);
-            Controls.Add(_lblAccount);
+            _lblAccount = CreateLabel("学号", 9F, FontStyle.Regular, Palette.Muted);
+            _lblAccount.Margin = new Padding(0, 0, 0, S(4));
+            _accountGrid.Controls.Add(_lblAccount, 2, 1);
+            _accountGrid.SetColumnSpan(_lblAccount, 2);
 
             _cmbOperator = new ASelect();
-            _cmbOperator.Radius = 0;
-            _cmbOperator.DropDownRadius = 0;
-            _cmbOperator.BorderWidth = 2f * _scale;
-            _cmbOperator.BorderColor = Palette.Black;
-            _cmbOperator.BorderHover = Palette.Black;
-            _cmbOperator.BorderActive = Palette.Black;
-            _cmbOperator.BackColor = Palette.White;
-            _cmbOperator.ForeColor = Palette.Black;
-            _cmbOperator.Font = UIFont(14.5F, FontStyle.Bold);
+            StyleSelect(_cmbOperator);
             _cmbOperator.Items.Add(CreateOperatorItem("电信 @telecom", "@telecom"));
             _cmbOperator.Items.Add(CreateOperatorItem("移动 @cmcc", "@cmcc"));
             _cmbOperator.Items.Add(CreateOperatorItem("联通 @unicom", "@unicom"));
             _cmbOperator.Items.Add(CreateOperatorItem("校内（无后缀）", ""));
             _cmbOperator.SelectedIndex = 0;
             _cmbOperator.TabIndex = 0;
-            Controls.Add(_cmbOperator);
+            _cmbOperator.Dock = DockStyle.Fill;
+            _cmbOperator.Height = S(36);
+            _cmbOperator.Margin = new Padding(0, 0, 0, S(8));
+            _accountGrid.Controls.Add(_cmbOperator, 0, 2);
 
             _txtAccount = CreateInput();
             _txtAccount.PlaceholderText = "请输入学号";
             _txtAccount.TabIndex = 1;
-            Controls.Add(_txtAccount);
+            _txtAccount.Dock = DockStyle.Fill;
+            _txtAccount.Margin = new Padding(0, 0, 0, S(8));
+            _accountGrid.Controls.Add(_txtAccount, 2, 2);
+            _accountGrid.SetColumnSpan(_txtAccount, 2);
 
-            _lblPassword = CreateAutoLabel("密码", 12F, FontStyle.Bold, Palette.Black, Palette.White);
-            Controls.Add(_lblPassword);
+            _lblPassword = CreateLabel("密码", 9F, FontStyle.Regular, Palette.Muted);
+            _lblPassword.Margin = new Padding(0, 0, 0, S(4));
+            _accountGrid.Controls.Add(_lblPassword, 0, 3);
+            _accountGrid.SetColumnSpan(_lblPassword, 4);
 
             _txtPassword = CreateInput();
             _txtPassword.UseSystemPasswordChar = true;
             _txtPassword.PlaceholderText = "请输入密码";
             _txtPassword.TabIndex = 2;
-            Controls.Add(_txtPassword);
+            _txtPassword.Dock = DockStyle.Fill;
+            _txtPassword.Margin = new Padding(0, 0, S(8), S(10));
+            _accountGrid.Controls.Add(_txtPassword, 0, 4);
+            _accountGrid.SetColumnSpan(_txtPassword, 3);
 
-            _btnShowPassword = CreateFlatButton("显示密码", FlatButton.ButtonStyle.Secondary, 12.5F, true, 3);
+            _btnShowPassword = CreateButton("显示", FlatButton.ButtonStyle.Secondary, 9F);
+            _btnShowPassword.Dock = DockStyle.Fill;
+            _btnShowPassword.Margin = new Padding(0, 0, 0, S(10));
+            _btnShowPassword.TabIndex = 3;
             _btnShowPassword.Click += BtnShowPassword_Click;
-            Controls.Add(_btnShowPassword);
+            _accountGrid.Controls.Add(_btnShowPassword, 3, 4);
 
-            _btnSave = CreateFlatButton("保存并应用", FlatButton.ButtonStyle.Primary, 14.5F, true, 4);
+            // 操作按钮：保存（主）/ 立即登录 / 暂停；退出只放在托盘菜单，避免误点
+            TableLayoutPanel buttons = new TableLayoutPanel();
+            buttons.Dock = DockStyle.Fill;
+            buttons.AutoSize = true;
+            buttons.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+            buttons.BackColor = Palette.Card;
+            buttons.ColumnCount = 4;
+            buttons.RowCount = 1;
+            buttons.Margin = new Padding(0, 0, 0, S(10));
+            buttons.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 40f));
+            buttons.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 28f));
+            buttons.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 32f));
+            buttons.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+
+            _btnSave = CreateButton("保存并应用", FlatButton.ButtonStyle.Primary, 9.5F);
+            _btnSave.Dock = DockStyle.Fill;
+            _btnSave.Height = S(34);
+            _btnSave.Margin = new Padding(0, 0, S(8), 0);
+            _btnSave.TabIndex = 4;
             _btnSave.Click += BtnSave_Click;
-            Controls.Add(_btnSave);
+            buttons.Controls.Add(_btnSave, 0, 0);
 
-            _btnLogin = CreateFlatButton("立即登录", FlatButton.ButtonStyle.Secondary, 14.5F, true, 5);
+            _btnLogin = CreateButton("立即登录", FlatButton.ButtonStyle.Secondary, 9.5F);
+            _btnLogin.Dock = DockStyle.Fill;
+            _btnLogin.Margin = new Padding(0, 0, S(8), 0);
+            _btnLogin.TabIndex = 5;
             _btnLogin.Click += delegate { _app.RequestLogin(); };
-            Controls.Add(_btnLogin);
+            buttons.Controls.Add(_btnLogin, 1, 0);
 
-            _btnPause = CreateFlatButton("暂停自动登录", FlatButton.ButtonStyle.Secondary, 14.5F, true, 6);
+            _btnPause = CreateButton("暂停自动登录", FlatButton.ButtonStyle.Secondary, 9.5F);
+            _btnPause.Dock = DockStyle.Fill;
+            _btnPause.Margin = new Padding(0);
+            _btnPause.TabIndex = 6;
             _btnPause.Click += delegate
             {
                 _app.SetPaused(!_app.Paused);
                 UpdateStatus(_app.Status, _app.Paused);
             };
-            Controls.Add(_btnPause);
+            buttons.Controls.Add(_btnPause, 2, 0);
 
-            _btnExit = CreateFlatButton("退出", FlatButton.ButtonStyle.Secondary, 14.5F, true, 7);
-            _btnExit.Click += delegate { _app.ExitApp(); };
-            Controls.Add(_btnExit);
+            _lblSaved = CreateLabel("已保存", 9F, FontStyle.Bold, Palette.Green);
+            _lblSaved.Anchor = AnchorStyles.Left;
+            _lblSaved.Margin = new Padding(S(8), 0, 0, 0);
+            _lblSaved.Visible = false;
+            buttons.Controls.Add(_lblSaved, 3, 0);
 
-            _btnSpeed = CreateFlatButton("一键测速", FlatButton.ButtonStyle.Secondary, 12F, true, 11);
-            _btnSpeed.Click += delegate { _app.ShowSpeedTest(); };
-            Controls.Add(_btnSpeed);
+            _accountGrid.Controls.Add(buttons, 0, 5);
+            _accountGrid.SetColumnSpan(buttons, 4);
+
+            // 开关行
+            FlowLayoutPanel switches = new FlowLayoutPanel();
+            switches.Dock = DockStyle.Fill;
+            switches.AutoSize = true;
+            switches.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+            switches.BackColor = Palette.Card;
+            switches.WrapContents = true;
+            switches.Margin = new Padding(0);
 
             _swAutoStart = new FlatSwitch();
-            _swAutoStart.TabIndex = 8;
+            _swAutoStart.Size = new Size(S(38), S(22));
+            _swAutoStart.Margin = new Padding(0, S(2), S(6), S(2));
+            _swAutoStart.TabIndex = 7;
             _swAutoStart.CheckedChanged += SwAutoStart_CheckedChanged;
-            Controls.Add(_swAutoStart);
+            switches.Controls.Add(_swAutoStart);
 
-            _lblAutoStart = CreateAutoLabel("登录 Windows 时自启", 13F, FontStyle.Regular, Palette.Black, Palette.White);
-            Controls.Add(_lblAutoStart);
+            _lblAutoStart = CreateLabel("开机自启", 9.5F, FontStyle.Regular, Palette.Ink);
+            _lblAutoStart.Margin = new Padding(0, S(4), S(22), S(2));
+            switches.Controls.Add(_lblAutoStart);
 
             _swNotify = new FlatSwitch();
-            _swNotify.TabIndex = 9;
-            _swNotify.CheckedChanged += delegate { };
-            Controls.Add(_swNotify);
+            _swNotify.Size = new Size(S(38), S(22));
+            _swNotify.Margin = new Padding(0, S(2), S(6), S(2));
+            _swNotify.TabIndex = 8;
+            _swNotify.CheckedChanged += SwNotify_CheckedChanged;
+            switches.Controls.Add(_swNotify);
 
-            _lblNotify = CreateAutoLabel("登录成功/失败时通知", 13F, FontStyle.Regular, Palette.Black, Palette.White);
-            Controls.Add(_lblNotify);
+            _lblNotify = CreateLabel("登录通知", 9.5F, FontStyle.Regular, Palette.Ink);
+            _lblNotify.Margin = new Padding(0, S(4), 0, S(2));
+            switches.Controls.Add(_lblNotify);
 
-            _lblSaved = new Label();
-            _lblSaved.AutoSize = false;
-            _lblSaved.Text = "已保存并应用";
-            _lblSaved.Font = UIFont(12F, FontStyle.Bold);
-            _lblSaved.BackColor = Palette.Yellow;
-            _lblSaved.ForeColor = Palette.Black;
-            _lblSaved.TextAlign = ContentAlignment.MiddleCenter;
-            _lblSaved.UseMnemonic = false;
-            _lblSaved.Visible = false;
-            Controls.Add(_lblSaved);
+            _accountGrid.RowCount = 7;
+            _accountGrid.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            _accountGrid.Controls.Add(switches, 0, 6);
+            _accountGrid.SetColumnSpan(switches, 4);
+
+            _cardAccount.Controls.Add(_accountGrid);
+            _root.Controls.Add(_cardAccount, 0, 2);
 
             _savedTimer = new Timer();
-            _savedTimer.Interval = 2400;
+            _savedTimer.Interval = 2000;
             _savedTimer.Tick += delegate
             {
                 _savedTimer.Stop();
                 _lblSaved.Visible = false;
             };
 
-            // ---------- 运行日志 ----------
-            _rule2 = CreateRule();
-            Controls.Add(_rule2);
+            // ---------- 运行日志卡片 ----------
+            _cardLog = new CardPanel();
+            _cardLog.Dock = DockStyle.Fill;
+            _cardLog.Padding = new Padding(S(14), S(10), S(10), S(10));
+            _cardLog.Margin = new Padding(0);
+            _cardLog.MinimumSize = new Size(0, S(120));
 
-            _cardLog = CreateCard();
-            Controls.Add(_cardLog);
+            TableLayoutPanel logLayout = new TableLayoutPanel();
+            logLayout.Dock = DockStyle.Fill;
+            logLayout.BackColor = Palette.Card;
+            logLayout.ColumnCount = 1;
+            logLayout.RowCount = 2;
+            logLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
+            logLayout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            logLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));
 
-            _lblLogTitle = CreateAutoLabel("运行日志", 17F, FontStyle.Bold, Palette.Black, Palette.White);
-            _cardLog.Controls.Add(_lblLogTitle);
+            TableLayoutPanel logHeader = new TableLayoutPanel();
+            logHeader.Dock = DockStyle.Fill;
+            logHeader.AutoSize = true;
+            logHeader.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+            logHeader.BackColor = Palette.Card;
+            logHeader.ColumnCount = 4;
+            logHeader.RowCount = 1;
+            logHeader.Margin = new Padding(0, 0, 0, S(6));
+            logHeader.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
+            logHeader.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            logHeader.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            logHeader.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
 
-            _btnOpenLog = CreateFlatButton("打开日志", FlatButton.ButtonStyle.Secondary, 12F, true, 10);
-            _btnOpenLog.Click += delegate { _app.OpenLog(); };
-            _cardLog.Controls.Add(_btnOpenLog);
+            _lblLogTitle = CreateLabel("运行日志", 11F, FontStyle.Bold, Palette.Ink);
+            _lblLogTitle.Anchor = AnchorStyles.Left;
+            _lblLogTitle.Margin = new Padding(0, S(2), 0, 0);
+            logHeader.Controls.Add(_lblLogTitle, 0, 0);
 
-            _txtLog = new TextBox();
-            _txtLog.Multiline = true;
+            _lnkCopy = CreateLink("复制");
+            _lnkCopy.Click += delegate
+            {
+                try
+                {
+                    if (!string.IsNullOrEmpty(_txtLog.Text)) Clipboard.SetText(_txtLog.Text);
+                    ShowSavedFeedback("已复制");
+                }
+                catch { }
+            };
+            logHeader.Controls.Add(_lnkCopy, 1, 0);
+
+            _lnkClear = CreateLink("清空显示");
+            _lnkClear.Click += delegate
+            {
+                _app.ClearLogView();
+                RefreshLog(true);
+            };
+            logHeader.Controls.Add(_lnkClear, 2, 0);
+
+            _lnkOpenLog = CreateLink("打开日志");
+            _lnkOpenLog.Margin = new Padding(S(10), S(2), S(4), 0);
+            _lnkOpenLog.Click += delegate { _app.OpenLog(); };
+            logHeader.Controls.Add(_lnkOpenLog, 3, 0);
+
+            logLayout.Controls.Add(logHeader, 0, 0);
+
+            _txtLog = new RichTextBox();
+            _txtLog.Dock = DockStyle.Fill;
             _txtLog.ReadOnly = true;
             _txtLog.WordWrap = true;
-            _txtLog.ScrollBars = ScrollBars.None;
+            _txtLog.ScrollBars = RichTextBoxScrollBars.Vertical;
             _txtLog.BorderStyle = BorderStyle.None;
-            _txtLog.BackColor = Palette.White;
-            _txtLog.ForeColor = Palette.Black;
-            _txtLog.Font = new Font("Consolas", 12F, FontStyle.Regular, GraphicsUnit.Point);
+            _txtLog.BackColor = Palette.Card;
+            _txtLog.ForeColor = Palette.Ink;
+            _txtLog.Font = new Font("Consolas", 9.5F, FontStyle.Regular, GraphicsUnit.Point);
             _txtLog.TabStop = false;
-            _cardLog.Controls.Add(_txtLog);
+            _txtLog.DetectUrls = false;
+            _txtLog.Margin = new Padding(0);
+            _txtLog.VScroll += delegate { _logPinnedBottom = IsScrolledToBottom(); };
+            logLayout.Controls.Add(_txtLog, 0, 1);
+
+            _cardLog.Controls.Add(logLayout);
+            _root.Controls.Add(_cardLog, 0, 3);
+
+            _root.Padding = new Padding(S(16));
+            ResumeLayout(true);
         }
 
-        private Label CreateAutoLabel(string text, float size, FontStyle style, Color fore, Color back)
+        private Label CreateLabel(string text, float size, FontStyle style, Color fore)
         {
             Label l = new Label();
             l.AutoSize = true;
@@ -258,64 +422,72 @@ namespace WxxyClient
             l.UseMnemonic = false;
             l.Font = UIFont(size, style);
             l.ForeColor = fore;
-            l.BackColor = back;
+            l.BackColor = Color.Transparent;
             l.TextAlign = ContentAlignment.MiddleLeft;
             return l;
         }
 
-        private Panel CreateRule()
+        private LinkLabel CreateLink(string text)
         {
-            Panel p = new Panel();
-            p.BackColor = Palette.Black;
-            p.TabStop = false;
-            return p;
+            LinkLabel l = new LinkLabel();
+            l.AutoSize = true;
+            l.Text = text;
+            l.Font = UIFont(9F, FontStyle.Regular);
+            l.LinkColor = Palette.Muted;
+            l.ActiveLinkColor = Palette.Ink;
+            l.VisitedLinkColor = Palette.Muted;
+            l.LinkBehavior = LinkBehavior.HoverUnderline;
+            l.BackColor = Color.Transparent;
+            l.Margin = new Padding(S(10), S(2), 0, 0);
+            l.TabStop = false;
+            return l;
         }
 
-        private APanel CreateCard()
-        {
-            APanel p = new APanel();
-            p.Back = Palette.White;
-            p.Radius = 0;
-            p.Shadow = 0;
-            p.BorderWidth = 2f * _scale;
-            p.BorderColor = Palette.Black;
-            return p;
-        }
-
-        private FlatButton CreateFlatButton(string text, FlatButton.ButtonStyle style, float fontSize, bool bold, int tabIndex)
+        private FlatButton CreateButton(string text, FlatButton.ButtonStyle style, float fontSize)
         {
             FlatButton b = new FlatButton();
             b.Style = style;
             b.Text = text;
-            b.Font = UIFont(fontSize, bold ? FontStyle.Bold : FontStyle.Regular);
-            b.TabIndex = tabIndex;
+            b.Font = UIFont(fontSize, FontStyle.Regular);
             return b;
+        }
+
+        private void StyleSelect(ASelect sel)
+        {
+            sel.Radius = 6;
+            sel.DropDownRadius = 6;
+            sel.BorderWidth = 1f;
+            sel.BorderColor = Palette.LineStrong;
+            sel.BorderHover = Palette.Muted;
+            sel.BorderActive = Palette.Ink;
+            sel.BackColor = Palette.White;
+            sel.ForeColor = Palette.Ink;
+            sel.Font = UIFont(10F, FontStyle.Regular);
         }
 
         private AInput CreateInput()
         {
             AInput input = new AInput();
-            input.Radius = 0;
-            input.BorderWidth = 2f * _scale;
-            input.BorderColor = Palette.Black;
-            input.BorderHover = Palette.Black;
-            input.BorderActive = Palette.Black;
+            input.Radius = 6;
+            input.BorderWidth = 1f;
+            input.BorderColor = Palette.LineStrong;
+            input.BorderHover = Palette.Muted;
+            input.BorderActive = Palette.Ink;
             input.BackColor = Palette.White;
-            input.ForeColor = Palette.Black;
-            input.PlaceholderColor = Color.FromArgb(128, 0, 0, 0);
-            input.Font = UIFont(14.5F, FontStyle.Bold);
+            input.ForeColor = Palette.Ink;
+            input.PlaceholderColor = Palette.Gray;
+            input.Font = UIFont(10F, FontStyle.Regular);
+            input.Height = S(36);
             return input;
         }
 
         private static ASelectItem CreateOperatorItem(string text, string value)
         {
             ASelectItem item = new ASelectItem(text, value);
-            item.Fore = Palette.Black;
-            item.BackActive = Palette.Yellow;
+            item.Fore = Palette.Ink;
+            item.BackActive = Color.FromArgb(236, 253, 245);
             return item;
         }
-
-        private int _lastLineCapacity = -1;
 
         private void TrimMemory()
         {
@@ -331,168 +503,80 @@ namespace WxxyClient
             catch { }
         }
 
-        private void LayoutUi()
-        {
-            if (_statusPanel == null || _cardLog == null) return;
-            int W = ClientSize.Width;
-            int H = ClientSize.Height;
-            if (W <= 0 || H <= 0) return;
-
-            bool compactW = W < S(880);
-            bool compactH = H < S(880);
-
-            int margin = S(36);
-            int maxContent = S(1080);
-            int contentW = Math.Min(W - margin * 2, maxContent);
-            if (contentW < S(400)) return;
-            int left = (W - contentW) / 2;
-
-            int titleY = compactH ? S(14) : S(22);
-            int statusY = compactH ? S(54) : S(68);
-            int statusH = S(160);
-            int rule1Y = compactH ? S(226) : S(252);
-            int acctTitleY = compactH ? S(238) : S(268);
-            int label1Y = compactH ? S(280) : S(316);
-            int input1Y = compactH ? S(308) : S(346);
-            int inputH = compactH ? S(54) : S(58);
-            int label2Y = compactH ? S(374) : S(420);
-            int input2Y = compactH ? S(402) : S(448);
-            int btnY = compactH ? S(470) : S(528);
-            int btnH = compactH ? S(50) : S(56);
-            int swY = compactH ? S(532) : S(602);
-            int swW = S(56);
-            int swH = S(30);
-            int rule2Y = compactH ? S(576) : S(652);
-            int logTop = compactH ? S(590) : S(672);
-            int bottomMargin = compactH ? S(18) : S(24);
-
-            // 标题行：标题 + 右侧一键测速 + 提示文字
-            _lblHeaderTitle.Location = new Point(left, titleY);
-            int speedW = S(120);
-            int speedH = S(36);
-            int speedX = left + contentW - speedW;
-            _btnSpeed.SetBounds(speedX, titleY + Math.Max(0, (_lblHeaderTitle.Height - speedH) / 2), speedW, speedH);
-
-            const string fullHint = "关闭窗口会隐藏到托盘；右键托盘图标可再次打开或退出";
-            const string shortHint = "关闭窗口会隐藏到托盘";
-            _lblHeaderHint.Text = fullHint;
-            int hintX = speedX - S(14) - _lblHeaderHint.Width;
-            int minHintX = left + _lblHeaderTitle.Width + S(14);
-            if (hintX < minHintX)
-            {
-                _lblHeaderHint.Text = shortHint;
-                hintX = speedX - S(14) - _lblHeaderHint.Width;
-            }
-            _lblHeaderHint.Visible = hintX >= minHintX;
-            if (_lblHeaderHint.Visible)
-            {
-                _lblHeaderHint.Location = new Point(hintX,
-                    titleY + Math.Max(0, (_lblHeaderTitle.Height - _lblHeaderHint.Height) / 2));
-            }
-
-            // 状态主视觉
-            _statusPanel.SetBounds(left, statusY, contentW, statusH);
-
-            // 分隔线 + 账号配置标题
-            _rule1.SetBounds(left, rule1Y, contentW, Math.Max(2, S(2)));
-            _lblAccountTitle.Location = new Point(left, acctTitleY);
-            _lblAccountHint.Location = new Point(left + contentW - _lblAccountHint.Width,
-                acctTitleY + Math.Max(0, (_lblAccountTitle.Height - _lblAccountHint.Height) / 2));
-
-            // 第一行：运营商 / 学号
-            int colGap = compactW ? S(24) : S(28);
-            int colW = (contentW - colGap) / 2;
-            _lblOperator.Location = new Point(left, label1Y);
-            _lblAccount.Location = new Point(left + colW + colGap, label1Y);
-            _cmbOperator.SetBounds(left, input1Y, colW, inputH);
-            _txtAccount.SetBounds(left + colW + colGap, input1Y, colW, inputH);
-
-            // 第二行：密码 + 显示密码
-            _lblPassword.Location = new Point(left, label2Y);
-            int showW = compactW ? S(132) : S(148);
-            int pwGap = compactW ? S(14) : S(18);
-            int pwW = contentW - showW - pwGap;
-            _txtPassword.SetBounds(left, input2Y, pwW, inputH);
-            _btnShowPassword.SetBounds(left + pwW + pwGap, input2Y, showW, inputH);
-
-            // 操作按钮
-            int saveW, loginW, pauseW, exitW, btnGap;
-            if (compactW)
-            {
-                saveW = S(196); loginW = S(146); pauseW = S(200); exitW = S(104); btnGap = S(12);
-            }
-            else
-            {
-                saveW = S(218); loginW = S(164); pauseW = S(224); exitW = S(120); btnGap = S(16);
-            }
-            _btnSave.SetBounds(left, btnY, saveW, btnH);
-            _btnLogin.SetBounds(left + saveW + btnGap, btnY, loginW, btnH);
-            _btnPause.SetBounds(left + saveW + btnGap + loginW + btnGap, btnY, pauseW, btnH);
-            _btnExit.SetBounds(left + contentW - exitW, btnY, exitW, btnH);
-
-            // 开关与内联提示：宽度变窄时避免两块文字相撞
-            _swAutoStart.SetBounds(left, swY, swW, swH);
-            _lblAutoStart.Location = new Point(left + swW + S(12),
-                swY + Math.Max(0, (swH - _lblAutoStart.Height) / 2));
-
-            int savedW = S(150);
-            int savedH = S(34);
-            int savedX = left + contentW - savedW;
-            int notifyW = swW + S(12) + _lblNotify.Width;
-            int maxNotifyX = savedX - S(12) - notifyW;
-            int minNotifyX = left + swW + S(12) + _lblAutoStart.Width + S(16);
-            int notifyX = Math.Min(left + S(360), maxNotifyX);
-            if (notifyX < minNotifyX) notifyX = minNotifyX;
-            _swNotify.SetBounds(notifyX, swY, swW, swH);
-            _lblNotify.Location = new Point(notifyX + swW + S(12),
-                swY + Math.Max(0, (swH - _lblNotify.Height) / 2));
-            _lblSaved.SetBounds(savedX, swY + (swH - savedH) / 2, savedW, savedH);
-
-            // 运行日志
-            _rule2.SetBounds(left, rule2Y, contentW, Math.Max(2, S(2)));
-            int cardH = Math.Max(S(120), H - logTop - bottomMargin);
-            _cardLog.SetBounds(left, logTop, contentW, cardH);
-
-            int padX = S(18);
-            int padTop = S(14);
-            int openW = S(116);
-            int openH = S(36);
-            _btnOpenLog.SetBounds(contentW - padX - openW, padTop, openW, openH);
-            _lblLogTitle.Location = new Point(padX, padTop + Math.Max(0, (openH - _lblLogTitle.Height) / 2));
-
-            int txtTop = padTop + openH + S(10);
-            int txtH = Math.Max(S(30), cardH - txtTop - S(16));
-            _txtLog.SetBounds(padX, txtTop, contentW - padX * 2, txtH);
-
-            UpdateLogCapacity();
-        }
-
-        private void UpdateLogCapacity()
-        {
-            if (_txtLog == null || _txtLog.ClientSize.Height <= 0) return;
-            int lineH = Math.Max(1, (int)Math.Ceiling(_txtLog.Font.GetHeight()));
-            int capacity = _txtLog.ClientSize.Height / lineH;
-            if (capacity < 3) capacity = 3;
-            if (capacity > 16) capacity = 16;
-            if (capacity == _lastLineCapacity) return;
-            _lastLineCapacity = capacity;
-            _lastLogVersion = -1;
-            RefreshLog(true);
-        }
-
         protected override void OnLoad(EventArgs e)
         {
             base.OnLoad(e);
+            try
+            {
+                int dpi = GetDpiForWindowSafe(Handle);
+                if (dpi > 0 && Math.Abs(dpi / 96f - _scale) > 0.01f)
+                {
+                    ApplyScale(dpi / 96f);
+                }
+            }
+            catch { }
+            ApplyMinimumSize();
+        }
+
+        private void ApplyMinimumSize()
+        {
             int frameW = Width - ClientSize.Width;
             int frameH = Height - ClientSize.Height;
-            MinimumSize = new Size(S(800) + frameW, S(800) + frameH);
-            LayoutUi();
+            MinimumSize = new Size(S(460) + frameW, S(540) + frameH);
+        }
+
+        [DllImport("user32.dll")]
+        private static extern uint GetDpiForWindow(IntPtr hwnd);
+
+        private static int GetDpiForWindowSafe(IntPtr hwnd)
+        {
+            try { return (int)GetDpiForWindow(hwnd); }
+            catch { return 0; }
+        }
+
+        private const int WM_DPICHANGED = 0x02E0;
+
+        protected override void WndProc(ref Message m)
+        {
+            if (m.Msg == WM_DPICHANGED)
+            {
+                int dpi = (int)(m.WParam.ToInt64() & 0xFFFF);
+                base.WndProc(ref m);
+                if (dpi > 0 && _uiReady) ApplyScale(dpi / 96f);
+                return;
+            }
+            base.WndProc(ref m);
+        }
+
+        // 窗口移动到不同缩放比例的显示器时，按新 DPI 调整固定尺寸（字体以 Point 为单位会自动跟随 DPI）
+        private void ApplyScale(float newScale)
+        {
+            if (newScale <= 0f) return;
+            float ratio = newScale / _scale;
+            _scale = newScale;
+            SuspendLayout();
+            MinimumSize = Size.Empty;
+            ClientSize = new Size((int)Math.Round(ClientSize.Width * ratio), (int)Math.Round(ClientSize.Height * ratio));
+            _root.Padding = new Padding(S(16));
+            _root.RowStyles[1].Height = S(100);
+            _statusPanel.Height = S(100);
+            _btnSpeed.Size = new Size(S(84), S(30));
+            _cmbOperator.Height = S(36);
+            _txtAccount.Height = S(36);
+            _txtPassword.Height = S(36);
+            _btnSave.Height = S(34);
+            _swAutoStart.Size = new Size(S(38), S(22));
+            _swNotify.Size = new Size(S(38), S(22));
+            _accountGrid.ColumnStyles[1].Width = S(10);
+            _accountGrid.ColumnStyles[3].Width = S(84);
+            ApplyMinimumSize();
+            ResumeLayout(true);
+            _statusPanel.Invalidate();
         }
 
         protected override void OnResize(EventArgs e)
         {
             base.OnResize(e);
-            if (_uiReady) LayoutUi();
             if (WindowState == FormWindowState.Minimized) ScheduleTrimMemory();
         }
 
@@ -505,7 +589,7 @@ namespace WxxyClient
         private void BtnShowPassword_Click(object sender, EventArgs e)
         {
             _txtPassword.UseSystemPasswordChar = !_txtPassword.UseSystemPasswordChar;
-            _btnShowPassword.Text = _txtPassword.UseSystemPasswordChar ? "显示密码" : "隐藏密码";
+            _btnShowPassword.Text = _txtPassword.UseSystemPasswordChar ? "显示" : "隐藏";
         }
 
         private void LoadFromConfig()
@@ -516,7 +600,9 @@ namespace WxxyClient
             if (idx < 0) idx = 0;
             _cmbOperator.SelectedIndex = idx;
 
+            _suppressNotify = true;
             _swNotify.Checked = cfg.Notify == true;
+            _suppressNotify = false;
             _suppressAutoStart = true;
             _swAutoStart.Checked = _app.AutoStartEnabled;
             _suppressAutoStart = false;
@@ -568,11 +654,12 @@ namespace WxxyClient
             _txtPassword.Text = "";
             UpdatePasswordHint();
             UpdateStatus(_app.Status, _app.Paused);
-            ShowSavedFeedback();
+            ShowSavedFeedback("已保存");
         }
 
-        private void ShowSavedFeedback()
+        private void ShowSavedFeedback(string text)
         {
+            _lblSaved.Text = text;
             _lblSaved.Visible = true;
             _savedTimer.Stop();
             _savedTimer.Start();
@@ -582,12 +669,26 @@ namespace WxxyClient
         {
             if (_suppressAutoStart) return;
             bool enable = _swAutoStart.Checked;
-            bool ok = _app.SetAutoStart(enable);
-            if (!ok)
+            _swAutoStart.Enabled = false;
+            _app.SetAutoStart(enable, delegate
             {
-                _suppressAutoStart = true;
-                _swAutoStart.Checked = !enable;
-                _suppressAutoStart = false;
+                if (IsDisposed) return;
+                _swAutoStart.Enabled = true;
+            });
+        }
+
+        private void SwNotify_CheckedChanged(object sender, EventArgs e)
+        {
+            if (_suppressNotify) return;
+            if (_app.SetNotify(_swNotify.Checked))
+            {
+                ShowSavedFeedback(_swNotify.Checked ? "通知已开启" : "通知已关闭");
+            }
+            else
+            {
+                _suppressNotify = true;
+                _swNotify.Checked = !_swNotify.Checked;
+                _suppressNotify = false;
             }
         }
 
@@ -605,44 +706,83 @@ namespace WxxyClient
             _suppressAutoStart = false;
         }
 
+        public void OnAutoStartChanged(bool value, bool ok)
+        {
+            SetAutoStartChecked(value);
+            _swAutoStart.Enabled = true;
+            if (ok) ShowSavedFeedback(value ? "自启已开启" : "自启已关闭");
+        }
+
+        private bool IsScrolledToBottom()
+        {
+            try
+            {
+                int visible = _txtLog.ClientSize.Height;
+                Point bottom = new Point(1, Math.Max(0, visible - 2));
+                int idx = _txtLog.GetCharIndexFromPosition(bottom);
+                return idx >= _txtLog.TextLength - 2;
+            }
+            catch { return true; }
+        }
+
         public void RefreshLog(bool force)
         {
             long version = _app.LogVersion;
             if (!force && version == _lastLogVersion) return;
             _lastLogVersion = version;
 
-            // 从最新的日志往上取，按实际换行后的行数决定能完整放进当前日志区的条数，避免行尾/底部被裁
-            string[] all = _app.LogTail(16);
-            if (all == null || all.Length == 0)
+            string[] all = _app.LogTail(300);
+            bool follow = force || _logPinnedBottom;
+            int firstVisible = 0;
+            try { firstVisible = _txtLog.GetCharIndexFromPosition(new Point(1, 1)); } catch { }
+
+            _txtLog.SuspendLayout();
+            _txtLog.Clear();
+            if (all != null)
             {
-                _txtLog.Text = "";
-                return;
+                foreach (string line in all)
+                {
+                    _txtLog.SelectionStart = _txtLog.TextLength;
+                    _txtLog.SelectionLength = 0;
+                    _txtLog.SelectionColor = ColorForLine(line);
+                    _txtLog.AppendText(line + "\n");
+                }
             }
-            int capacity = Math.Max(3, _lastLineCapacity);
-            int maxWidth = Math.Max(10, _txtLog.ClientSize.Width - 2);
-            int used = 0;
-            int take = 0;
-            for (int i = all.Length - 1; i >= 0; i--)
+            _txtLog.ResumeLayout();
+
+            if (follow)
             {
-                int rows = CountWrappedLines(all[i], maxWidth);
-                if (take > 0 && used + rows > capacity) break;
-                used += rows;
-                take++;
-                if (used >= capacity) break;
+                _txtLog.SelectionStart = _txtLog.TextLength;
+                _txtLog.ScrollToCaret();
+                _logPinnedBottom = true;
             }
-            string[] show = new string[take];
-            for (int i = 0; i < take; i++) show[i] = all[all.Length - take + i];
-            _txtLog.Text = string.Join("\r\n", show);
+            else
+            {
+                try
+                {
+                    _txtLog.SelectionStart = Math.Min(firstVisible, _txtLog.TextLength);
+                    _txtLog.ScrollToCaret();
+                }
+                catch { }
+            }
         }
 
-        private int CountWrappedLines(string text, int maxWidth)
+        private static Color ColorForLine(string line)
         {
-            if (string.IsNullOrEmpty(text)) return 1;
-            int lineH = Math.Max(1, (int)Math.Ceiling(_txtLog.Font.GetHeight()));
-            Size sz = TextRenderer.MeasureText(text, _txtLog.Font, new Size(maxWidth, int.MaxValue),
-                TextFormatFlags.WordBreak | TextFormatFlags.TextBoxControl | TextFormatFlags.NoPadding);
-            int rows = (int)Math.Ceiling(sz.Height / (double)lineH);
-            return Math.Max(1, rows);
+            if (string.IsNullOrEmpty(line)) return Palette.Ink;
+            string l = line.ToLowerInvariant();
+            if (l.IndexOf("error", StringComparison.Ordinal) >= 0 || l.IndexOf("fail", StringComparison.Ordinal) >= 0 ||
+                line.IndexOf("失败", StringComparison.Ordinal) >= 0 || line.IndexOf("异常", StringComparison.Ordinal) >= 0)
+                return Palette.Red;
+            if (line.IndexOf("NeedLogin", StringComparison.Ordinal) >= 0 || line.IndexOf("Idle", StringComparison.Ordinal) >= 0 ||
+                line.IndexOf("代理", StringComparison.Ordinal) >= 0)
+                return Palette.Amber;
+            if (line.IndexOf("[LOGIN]", StringComparison.Ordinal) >= 0 || line.IndexOf("Online", StringComparison.Ordinal) >= 0 ||
+                line.IndexOf("成功", StringComparison.Ordinal) >= 0)
+                return Palette.Green;
+            if (line.IndexOf("[SPEED]", StringComparison.Ordinal) >= 0) return Color.FromArgb(37, 99, 235);
+            if (line.IndexOf("[APP]", StringComparison.Ordinal) >= 0) return Palette.Muted;
+            return Palette.Ink;
         }
 
         protected override void OnFormClosed(FormClosedEventArgs e)
@@ -660,6 +800,37 @@ namespace WxxyClient
                 _savedTimer = null;
             }
             base.Dispose(disposing);
+        }
+    }
+
+    /// <summary>
+    /// 白色圆角卡片容器，浅灰描边。
+    /// </summary>
+    internal class CardPanel : Panel
+    {
+        public CardPanel()
+        {
+            SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint |
+                     ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
+            BackColor = Palette.Canvas;
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            Graphics g = e.Graphics;
+            g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+            g.Clear(Palette.Canvas);
+            float s = g.DpiX / 96f;
+            if (s <= 0f) s = 1f;
+            RectangleF r = new RectangleF(0.5f, 0.5f, Width - 1.5f, Height - 1.5f);
+            using (System.Drawing.Drawing2D.GraphicsPath path = StatusPanel.RoundedRect(r, 10f * s))
+            using (SolidBrush b = new SolidBrush(Palette.Card))
+            using (Pen p = new Pen(Palette.Line, Math.Max(1f, s)))
+            {
+                g.FillPath(b, path);
+                g.DrawPath(p, path);
+            }
+            base.OnPaint(e);
         }
     }
 }

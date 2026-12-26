@@ -13,13 +13,29 @@ namespace WxxyClient
         public const string TaskName = "i-wxxy-auto-login";
         private const string RunKeyPath = @"Software\Microsoft\Windows\CurrentVersion\Run";
         private const string LegacyRunName = "i-wxxy-auto-login";
+        // 客户端自身的开机自启：当前用户 Run 项，不需要管理员授权（UAC）
+        public const string RunValueName = "WxxyClient";
 
         public static string SetupLogPath
         {
             get { return Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "wxxy-setup.log"); }
         }
 
-        public static bool IsInstalled()
+        public static bool IsRunInstalled()
+        {
+            try
+            {
+                using (RegistryKey key = Registry.CurrentUser.OpenSubKey(RunKeyPath, false))
+                {
+                    if (key == null) return false;
+                    object v = key.GetValue(RunValueName);
+                    return v != null && v.ToString().IndexOf("WxxyClient.exe", StringComparison.OrdinalIgnoreCase) >= 0;
+                }
+            }
+            catch { return false; }
+        }
+
+        public static bool IsTaskInstalled()
         {
             try
             {
@@ -31,6 +47,71 @@ namespace WxxyClient
                 return xml.IndexOf("WxxyClient.exe", StringComparison.OrdinalIgnoreCase) >= 0;
             }
             catch { return false; }
+        }
+
+        public static bool IsInstalled()
+        {
+            return IsRunInstalled() || IsTaskInstalled();
+        }
+
+        // 设置开机自启（无需 UAC）。返回是否达到目标状态。
+        public static bool SetAutoStart(bool enable)
+        {
+            try
+            {
+                using (RegistryKey key = Registry.CurrentUser.CreateSubKey(RunKeyPath))
+                {
+                    if (key == null) return false;
+                    if (enable)
+                    {
+                        string exe = Application.ExecutablePath;
+                        key.SetValue(RunValueName, "\"" + exe + "\" --tray", RegistryValueKind.String);
+                    }
+                    else
+                    {
+                        key.DeleteValue(RunValueName, false);
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                LogSetup("set autostart (Run) failed: " + ex.Message);
+                return false;
+            }
+
+            // 旧版用计划任务实现自启：关闭时一并移除，避免仍然自启；先尝试普通权限删除，失败再请求一次管理员授权
+            if (!enable && IsTaskInstalled())
+            {
+                if (!Uninstall() && IsTaskInstalled())
+                {
+                    UninstallElevated();
+                }
+                if (IsTaskInstalled()) return false;
+            }
+            return IsRunInstalled() == enable;
+        }
+
+        // 启动时迁移：旧版计划任务存在时，改写为当前用户 Run 项（无需管理员），并尽量删除旧任务。
+        public static void MigrateTaskToRun()
+        {
+            try
+            {
+                if (!IsTaskInstalled()) return;
+                if (!IsRunInstalled())
+                {
+                    using (RegistryKey key = Registry.CurrentUser.CreateSubKey(RunKeyPath))
+                    {
+                        if (key != null)
+                            key.SetValue(RunValueName, "\"" + Application.ExecutablePath + "\" --tray", RegistryValueKind.String);
+                    }
+                }
+                if (IsRunInstalled() && Uninstall())
+                    LogSetup("已将开机自启从计划任务迁移到当前用户 Run 项。");
+            }
+            catch (Exception ex)
+            {
+                LogSetup("migrate autostart failed: " + ex.Message);
+            }
         }
 
         public static bool Install()

@@ -111,6 +111,76 @@ namespace WxxyClient
             finally { try { c.Close(); } catch { } }
         }
 
+        // 198.18.0.0/15（RFC 2544 基准测试网段）常被 Clash / sing-box 等代理的 TUN 虚拟网卡占用。
+        public static bool IsTunAddress(IPAddress ip)
+        {
+            if (ip == null || ip.AddressFamily != AddressFamily.InterNetwork) return false;
+            byte[] b = ip.GetAddressBytes();
+            return b[0] == 198 && (b[1] == 18 || b[1] == 19);
+        }
+
+        public static bool IsVirtualAdapter(NetworkInterface ni)
+        {
+            if (ni == null) return true;
+            if (ni.NetworkInterfaceType == NetworkInterfaceType.Tunnel) return true;
+            string text = ((ni.Description ?? "") + " " + (ni.Name ?? "")).ToLowerInvariant();
+            string[] keys = new string[] { "tun", "tap-", "tap ", "wintun", "wireguard", "clash", "mihomo", "sing-box", "singbox", "tailscale", "zerotier", "vpn", "virtual", "hyper-v", "vmware", "virtualbox", "loopback" };
+            foreach (string k in keys)
+            {
+                if (text.IndexOf(k, StringComparison.Ordinal) >= 0) return true;
+            }
+            return false;
+        }
+
+        // 在物理网卡（有线/无线）上找一个可用的 IPv4 地址，优先返回与认证服务器同网段的地址。
+        public static IPAddress FindPhysicalIpv4(string portalHost)
+        {
+            IPAddress portal = null;
+            IPAddress.TryParse(portalHost ?? "", out portal);
+            byte[] pb = portal != null && portal.AddressFamily == AddressFamily.InterNetwork ? portal.GetAddressBytes() : null;
+            IPAddress fallback = null;
+            try
+            {
+                foreach (NetworkInterface ni in NetworkInterface.GetAllNetworkInterfaces())
+                {
+                    if (ni.OperationalStatus != OperationalStatus.Up) continue;
+                    if (ni.NetworkInterfaceType == NetworkInterfaceType.Loopback) continue;
+                    if (IsVirtualAdapter(ni)) continue;
+                    IPInterfaceProperties props;
+                    try { props = ni.GetIPProperties(); } catch { continue; }
+                    foreach (UnicastIPAddressInformation ua in props.UnicastAddresses)
+                    {
+                        IPAddress a = ua.Address;
+                        if (a.AddressFamily != AddressFamily.InterNetwork) continue;
+                        byte[] b = a.GetAddressBytes();
+                        if (b[0] == 127 || (b[0] == 169 && b[1] == 254)) continue;
+                        if (IsTunAddress(a)) continue;
+                        if (pb != null)
+                        {
+                            int prefix = 24;
+                            try { if (ua.PrefixLength > 0 && ua.PrefixLength <= 32) prefix = ua.PrefixLength; } catch { }
+                            if (SameSubnet(b, pb, prefix)) return a;
+                        }
+                        if (fallback == null) fallback = a;
+                    }
+                }
+            }
+            catch { }
+            return fallback;
+        }
+
+        private static bool SameSubnet(byte[] a, byte[] b, int prefix)
+        {
+            for (int i = 0; i < 4; i++)
+            {
+                int bits = Math.Max(0, Math.Min(8, prefix - i * 8));
+                if (bits == 0) return true;
+                int mask = (0xFF << (8 - bits)) & 0xFF;
+                if ((a[i] & mask) != (b[i] & mask)) return false;
+            }
+            return true;
+        }
+
         // 本机累计收发字节数；接口列表缓存 60 秒，读取计数器本身很快。
         public static void TrafficTotals(out long received, out long sent)
         {

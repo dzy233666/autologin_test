@@ -55,9 +55,10 @@ namespace WxxyClient
             _cfg = cfg;
             _showEvent = showEvent;
             _log = new Logger(cfg.LogFile);
-            _log.Write("APP", "客户端启动，账号=" + cfg.AccountId + cfg.OperatorSuffix);
+            _log.Write("APP", "客户端启动，账号=" + AppConfig.MaskAccount(cfg.AccountId) + cfg.OperatorSuffix);
 
             TaskHelper.RemoveLegacy();
+            TaskHelper.MigrateTaskToRun();
 
             _iconOnline = IconFactory.Create(Palette.Mint);
             _iconIdle = IconFactory.Create(Color.FromArgb(142, 142, 147));
@@ -200,26 +201,68 @@ namespace WxxyClient
             return true;
         }
 
-        public bool SetAutoStart(bool enable)
+        private int _autoStartBusy;
+
+        // 开机自启设置放到后台线程执行（删除旧计划任务时可能需要等待），完成后回到界面线程更新开关，不阻塞界面。
+        public void SetAutoStart(bool enable, Action<bool> completed)
         {
-            Cursor.Current = Cursors.WaitCursor;
-            bool ok;
+            if (Interlocked.CompareExchange(ref _autoStartBusy, 1, 0) != 0)
+            {
+                if (completed != null) completed(_autoStart);
+                return;
+            }
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                bool ok = false;
+                try { ok = TaskHelper.SetAutoStart(enable); }
+                catch (Exception ex) { TaskHelper.LogSetup("set autostart failed: " + ex.Message); }
+                bool now = TaskHelper.IsInstalled();
+                _autoStart = now;
+                Interlocked.Exchange(ref _autoStartBusy, 0);
+                PostToUi(delegate
+                {
+                    if (_form != null && !_form.IsDisposed) _form.OnAutoStartChanged(now, ok);
+                    if (!ok)
+                    {
+                        MessageBox.Show("未能完成开机自启设置。", "校园网助手", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    }
+                    if (completed != null) completed(ok);
+                });
+            });
+        }
+
+        private void PostToUi(MethodInvoker action)
+        {
             try
             {
-                if (enable) ok = TaskHelper.InstallElevated();
-                else ok = TaskHelper.UninstallElevated();
+                Control c = null;
+                if (_form != null && !_form.IsDisposed && _form.IsHandleCreated) c = _form;
+                if (c != null && c.InvokeRequired) { c.BeginInvoke(action); return; }
+                action();
             }
-            finally { Cursor.Current = Cursors.Default; }
+            catch { }
+        }
 
-            _autoStart = TaskHelper.IsInstalled();
-            if (_menu != null) _menu.Close();
-            if (_form != null) _form.SetAutoStartChecked(_autoStart);
-            if (!ok)
+        public bool SetNotify(bool notify)
+        {
+            try
             {
-                MessageBox.Show("未能完成开机自启设置。\r\n可能是取消了管理员授权（UAC）。",
-                    "校园网助手", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                AppConfig cfg = _cfg.Copy();
+                cfg.Notify = notify;
+                cfg.Save();
+                _cfg.Notify = notify;
+                return true;
             }
-            return ok;
+            catch (Exception ex)
+            {
+                _log.Write("APP", "保存通知设置失败：" + ex.Message);
+                return false;
+            }
+        }
+
+        public void ClearLogView()
+        {
+            _log.ClearView();
         }
 
         public void OpenLog()
@@ -283,7 +326,7 @@ namespace WxxyClient
 
             _autoStartItem = new ToolStripMenuItem("开机自启（登录时）");
             _autoStartItem.CheckOnClick = false;
-            _autoStartItem.Click += delegate { SetAutoStart(!_autoStart); _autoStartItem.Checked = _autoStart; };
+            _autoStartItem.Click += delegate { SetAutoStart(!_autoStart, null); };
 
             ToolStripMenuItem logItem = new ToolStripMenuItem("打开日志");
             logItem.Click += delegate { OpenLog(); };
