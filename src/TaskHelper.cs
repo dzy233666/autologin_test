@@ -16,9 +16,24 @@ namespace WxxyClient
         // 客户端自身的开机自启：当前用户 Run 项，不需要管理员授权（UAC）
         public const string RunValueName = "WxxyClient";
 
+        private static bool _legacyTaskWarned;
+
         public static string SetupLogPath
         {
             get { return Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "wxxy-setup.log"); }
+        }
+
+        public static bool IsElevated()
+        {
+            try
+            {
+                using (WindowsIdentity id = WindowsIdentity.GetCurrent())
+                {
+                    WindowsPrincipal p = new WindowsPrincipal(id);
+                    return p.IsInRole(WindowsBuiltInRole.Administrator);
+                }
+            }
+            catch { return false; }
         }
 
         public static bool IsRunInstalled()
@@ -54,7 +69,6 @@ namespace WxxyClient
             return IsRunInstalled() || IsTaskInstalled();
         }
 
-        // 设置开机自启（无需 UAC）。返回是否达到目标状态。
         public static bool SetAutoStart(bool enable)
         {
             try
@@ -79,7 +93,6 @@ namespace WxxyClient
                 return false;
             }
 
-            // 旧版用计划任务实现自启：关闭时一并移除，避免仍然自启；先尝试普通权限删除，失败再请求一次管理员授权
             if (!enable && IsTaskInstalled())
             {
                 if (!Uninstall() && IsTaskInstalled())
@@ -91,22 +104,35 @@ namespace WxxyClient
             return IsRunInstalled() == enable;
         }
 
-        // 启动时迁移：旧版计划任务存在时，改写为当前用户 Run 项（无需管理员），并尽量删除旧任务。
+        // 启动时迁移：旧版计划任务存在时，改写为当前用户 Run 项。
+        // 非管理员权限下不再反复尝试删除旧任务，避免每次启动都在 wxxy-setup.log 刷 E_ACCESSDENIED。
         public static void MigrateTaskToRun()
         {
             try
             {
                 if (!IsTaskInstalled()) return;
                 if (!IsRunInstalled())
+                    SetAutoStart(true);
+
+                if (IsElevated())
                 {
-                    using (RegistryKey key = Registry.CurrentUser.CreateSubKey(RunKeyPath))
-                    {
-                        if (key != null)
-                            key.SetValue(RunValueName, "\"" + Application.ExecutablePath + "\" --tray", RegistryValueKind.String);
-                    }
+                    if (IsRunInstalled() && Uninstall())
+                        LogSetup("已将开机自启从计划任务迁移到当前用户 Run 项。");
                 }
-                if (IsRunInstalled() && Uninstall())
-                    LogSetup("已将开机自启从计划任务迁移到当前用户 Run 项。");
+                else if (!_legacyTaskWarned)
+                {
+                    _legacyTaskWarned = true;
+                    string marker = "检测到旧计划任务 \\" + TaskName;
+                    bool alreadyLogged = false;
+                    try
+                    {
+                        if (File.Exists(SetupLogPath))
+                            alreadyLogged = File.ReadAllText(SetupLogPath, Encoding.UTF8).IndexOf(marker, StringComparison.Ordinal) >= 0;
+                    }
+                    catch { }
+                    if (!alreadyLogged)
+                        LogSetup(marker + "（当前非管理员权限，跳过自动删除以避免重复报错）。如需清理请在管理员终端执行：schtasks /delete /tn \"" + TaskName + "\" /f");
+                }
             }
             catch (Exception ex)
             {
@@ -131,24 +157,23 @@ namespace WxxyClient
                 task.RegistrationInfo.Description = "i-wxxy 校园网自动登录（托盘客户端，用户登录时启动）";
                 task.Settings.DisallowStartIfOnBatteries = false;
                 task.Settings.StopIfGoingOnBatteries = false;
-                task.Settings.ExecutionTimeLimit = "PT0S";   // 不限运行时长
-                task.Settings.MultipleInstances = 2;         // IgnoreNew
+                task.Settings.ExecutionTimeLimit = "PT0S";
+                task.Settings.MultipleInstances = 2;
                 task.Settings.StartWhenAvailable = false;
 
                 task.Principal.UserId = user;
-                task.Principal.LogonType = 3;                // InteractiveToken
-                task.Principal.RunLevel = 0;                 // LeastPrivilege
+                task.Principal.LogonType = 3;
+                task.Principal.RunLevel = 0;
 
-                dynamic trigger = task.Triggers.Create(9);   // LogonTrigger
+                dynamic trigger = task.Triggers.Create(9);
                 trigger.UserId = user;
                 trigger.Enabled = true;
 
-                dynamic action = task.Actions.Create(0);     // ExecAction
+                dynamic action = task.Actions.Create(0);
                 action.Path = exe;
                 action.Arguments = "--tray";
                 action.WorkingDirectory = dir;
 
-                // 6 = create or update, 3 = interactive token
                 folder.RegisterTaskDefinition(TaskName, task, 6, null, null, 3, null);
                 LogSetup("install OK: " + exe + " --tray  user=" + user);
                 return true;

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Runtime.Serialization;
 using System.Runtime.Serialization.Json;
@@ -28,10 +29,19 @@ namespace WxxyClient
         [DataMember(Name = "portalTimeoutMs")] public int PortalTimeoutMs = 600;
         [DataMember(Name = "probeTimeoutMs")] public int ProbeTimeoutMs = 800;
         [DataMember(Name = "verifyTimeoutSeconds")] public int VerifyTimeoutSeconds = 8;
-        [DataMember(Name = "autoConnectWifi")] public bool? AutoConnectWifi = true;
+        // 仅限有线校园网：只对有线网卡执行探测与自动登录，拔掉网线用热点/家里 Wi-Fi 时完全静默，绝不尝试连接无线校园网 i-wxxy。
+        [DataMember(Name = "wiredOnly")] public bool? WiredOnly = true;
+        // 默认不主动抢连 i-wxxy，避免在用手机热点或家里 Wi-Fi 时被切回校园网。
+        [DataMember(Name = "autoConnectWifi")] public bool? AutoConnectWifi = false;
         [DataMember(Name = "notify")] public bool? Notify = true;
         [DataMember(Name = "logFile")] public string LogFile = "";
         [DataMember(Name = "ssid")] public string Ssid = "i-wxxy";
+        // 忽略网络列表（如家里 Wi-Fi、手机热点名；支持包含匹配，不区分大小写）。
+        [DataMember(Name = "ignoredNetworks")] public List<string> IgnoredNetworks = new List<string>();
+        // 夜间断网静默：收到 Authentication fail 后暂停重试直到静默结束。
+        [DataMember(Name = "quietHoursEnabled")] public bool? QuietHoursEnabled = true;
+        [DataMember(Name = "quietStart")] public string QuietStart = "23:00";
+        [DataMember(Name = "quietEnd")] public string QuietEnd = "06:00";
 
         [IgnoreDataMember] public string ConfigPath = "";
 
@@ -44,8 +54,6 @@ namespace WxxyClient
             {
                 if (File.Exists(path))
                 {
-                    // 先按 UTF-8 读成字符串：PowerShell 生成的 config.json 带 BOM，
-                    // 直接交给 DataContractJsonSerializer 可能解析失败。
                     string json = File.ReadAllText(path, Encoding.UTF8).TrimStart('\uFEFF');
                     using (MemoryStream ms = new MemoryStream(Encoding.UTF8.GetBytes(json)))
                     {
@@ -67,7 +75,6 @@ namespace WxxyClient
             return cfg;
         }
 
-        // 旧配置里若残留明文密码：转成 DPAPI 加密保存，并清空明文。
         private void MigratePlainPassword()
         {
             if (string.IsNullOrEmpty(PasswordPlain)) return;
@@ -89,7 +96,6 @@ namespace WxxyClient
             }
         }
 
-        // 日志中展示学号时脱敏：保留前 3 位和后 2 位，中间用 **** 代替。
         public static string MaskAccount(string account)
         {
             if (string.IsNullOrEmpty(account)) return "";
@@ -125,11 +131,104 @@ namespace WxxyClient
             if (ProbeTimeoutMs < 300) ProbeTimeoutMs = 300;
             if (ProbeTimeoutMs > 5000) ProbeTimeoutMs = 5000;
             if (VerifyTimeoutSeconds < 2) VerifyTimeoutSeconds = 2;
-            if (!AutoConnectWifi.HasValue) AutoConnectWifi = true;
+            if (!WiredOnly.HasValue) WiredOnly = true;
+            if (!AutoConnectWifi.HasValue) AutoConnectWifi = false;
             if (!Notify.HasValue) Notify = true;
             if (string.IsNullOrEmpty(LogFile)) LogFile = Path.Combine(baseDir, "wxxy-login.log");
             if (string.IsNullOrEmpty(Ssid)) Ssid = "i-wxxy";
+            if (IgnoredNetworks == null) IgnoredNetworks = new List<string>();
+            else IgnoredNetworks = CleanNetworkList(IgnoredNetworks);
+            if (!QuietHoursEnabled.HasValue) QuietHoursEnabled = true;
+            if (!TryParseClock(QuietStart)) QuietStart = "23:00";
+            if (!TryParseClock(QuietEnd)) QuietEnd = "06:00";
             if (string.IsNullOrEmpty(ConfigPath)) ConfigPath = Path.Combine(baseDir, "config.json");
+        }
+
+        public static List<string> ParseIgnoredList(string text)
+        {
+            List<string> result = new List<string>();
+            if (string.IsNullOrEmpty(text)) return result;
+            string[] parts = text.Split(new char[] { ',', '，', ';', '；', '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
+            for (int i = 0; i < parts.Length; i++)
+            {
+                string item = parts[i].Trim();
+                if (string.IsNullOrEmpty(item)) continue;
+                bool dup = false;
+                for (int j = 0; j < result.Count; j++)
+                {
+                    if (string.Equals(result[j], item, StringComparison.OrdinalIgnoreCase)) { dup = true; break; }
+                }
+                if (!dup) result.Add(item);
+            }
+            return result;
+        }
+
+        private static List<string> CleanNetworkList(List<string> items)
+        {
+            List<string> result = new List<string>();
+            for (int i = 0; i < items.Count; i++)
+            {
+                string item = items[i] == null ? "" : items[i].Trim();
+                if (string.IsNullOrEmpty(item)) continue;
+                bool dup = false;
+                for (int j = 0; j < result.Count; j++)
+                {
+                    if (string.Equals(result[j], item, StringComparison.OrdinalIgnoreCase)) { dup = true; break; }
+                }
+                if (!dup) result.Add(item);
+            }
+            return result;
+        }
+
+        public bool IsIgnoredNetwork(string networkName)
+        {
+            if (string.IsNullOrEmpty(networkName) || IgnoredNetworks == null || IgnoredNetworks.Count == 0)
+                return false;
+            string target = networkName.Trim();
+            for (int i = 0; i < IgnoredNetworks.Count; i++)
+            {
+                string pat = IgnoredNetworks[i];
+                if (string.IsNullOrEmpty(pat)) continue;
+                if (target.IndexOf(pat, StringComparison.OrdinalIgnoreCase) >= 0)
+                    return true;
+            }
+            return false;
+        }
+
+        public bool IsInQuietHours(DateTime now)
+        {
+            if (QuietHoursEnabled != true) return false;
+            TimeSpan start, end;
+            if (!TryParseClock(QuietStart, out start) || !TryParseClock(QuietEnd, out end))
+                return false;
+            TimeSpan cur = now.TimeOfDay;
+            if (start == end) return false;
+            if (start < end) return cur >= start && cur < end;
+            // 跨午夜时段（如 23:00 -> 06:00）
+            return cur >= start || cur < end;
+        }
+
+        public DateTime GetNextQuietEnd(DateTime now)
+        {
+            TimeSpan end;
+            if (!TryParseClock(QuietEnd, out end)) end = new TimeSpan(6, 0, 0);
+            DateTime candidate = now.Date.Add(end);
+            if (candidate <= now) candidate = candidate.AddDays(1);
+            return candidate;
+        }
+
+        private static bool TryParseClock(string text)
+        {
+            TimeSpan ts;
+            return TryParseClock(text, out ts);
+        }
+
+        private static bool TryParseClock(string text, out TimeSpan result)
+        {
+            result = TimeSpan.Zero;
+            if (string.IsNullOrEmpty(text)) return false;
+            return TimeSpan.TryParseExact(text.Trim(), @"hh\:mm", CultureInfo.InvariantCulture, out result) ||
+                   TimeSpan.TryParseExact(text.Trim(), @"h\:mm", CultureInfo.InvariantCulture, out result);
         }
 
         public void Save()
@@ -164,15 +263,19 @@ namespace WxxyClient
             c.PortalTimeoutMs = PortalTimeoutMs;
             c.ProbeTimeoutMs = ProbeTimeoutMs;
             c.VerifyTimeoutSeconds = VerifyTimeoutSeconds;
+            c.WiredOnly = WiredOnly;
             c.AutoConnectWifi = AutoConnectWifi;
             c.Notify = Notify;
             c.LogFile = LogFile;
             c.Ssid = Ssid;
+            c.IgnoredNetworks = new List<string>(IgnoredNetworks ?? new List<string>());
+            c.QuietHoursEnabled = QuietHoursEnabled;
+            c.QuietStart = QuietStart;
+            c.QuietEnd = QuietEnd;
             c.ConfigPath = ConfigPath;
             return c;
         }
 
-        // 返回明文密码；失败返回 null。兼容 PowerShell ConvertFrom-SecureString 生成的 DPAPI 串。
         public string GetPassword()
         {
             if (!string.IsNullOrEmpty(PasswordPlain)) return PasswordPlain;

@@ -47,8 +47,8 @@ namespace WxxyClient
             try
             {
                 AntdUI.Config.Mode = AntdUI.TMode.Light;
-                // 极简扁平风主色为纯黑，输入框聚焦、下拉高亮等跟随黑白结构。
-                AntdUI.Config.ThemeConfig = new AntdUI.IThemeConfig().Light(Color.FromArgb(0, 0, 0));
+                // Apple 官网 Action Blue (#0066cc) 作为唯一交互主色。
+                AntdUI.Config.ThemeConfig = new AntdUI.IThemeConfig().Light(Color.FromArgb(0x00, 0x66, 0xCC));
             }
             catch { }
             Application.ThreadException += delegate(object s, ThreadExceptionEventArgs e)

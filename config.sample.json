@@ -16,8 +16,13 @@
   "portalTimeoutMs": 600,
   "probeTimeoutMs": 800,
   "verifyTimeoutSeconds": 8,
-  "autoConnectWifi": true,
+  "wiredOnly": true,
+  "autoConnectWifi": false,
   "notify": true,
   "logFile": "C:/Users/17103/Desktop/校园网自动登录脚本windows版/wxxy-login.log",
-  "ssid": "i-wxxy"
+  "ssid": "i-wxxy",
+  "ignoredNetworks": [],
+  "quietHoursEnabled": true,
+  "quietStart": "23:00",
+  "quietEnd": "06:00"
 }

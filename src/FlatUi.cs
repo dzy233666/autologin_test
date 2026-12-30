@@ -18,24 +18,30 @@ namespace WxxyClient
         public static readonly Color Yellow = Color.FromArgb(255, 204, 0);
         public static readonly Color Ochre = Color.FromArgb(180, 87, 0);
 
-        // Apple 官网风格配色
-        public static readonly Color Canvas = Color.FromArgb(0xF5, 0xF5, 0xF7);
-        public static readonly Color Card = Color.FromArgb(255, 255, 255);
-        public static readonly Color Inset = Color.FromArgb(0xFA, 0xFA, 0xFC);
-        public static readonly Color Line = Color.FromArgb(0xE8, 0xE8, 0xED);
-        public static readonly Color Hairline = Color.FromArgb(0xF0, 0xF0, 0xF5);
-        public static readonly Color LineStrong = Color.FromArgb(0xD2, 0xD2, 0xD7);
-        public static readonly Color Ink = Color.FromArgb(0x1D, 0x1D, 0x1F);
-        public static readonly Color Muted = Color.FromArgb(0x6E, 0x6E, 0x73);
-        public static readonly Color Caption = Color.FromArgb(0x86, 0x86, 0x8B);
-        public static readonly Color Accent = Color.FromArgb(0x00, 0x71, 0xE3);
-        public static readonly Color AccentHover = Color.FromArgb(0x00, 0x77, 0xED);
-        public static readonly Color AccentPressed = Color.FromArgb(0x00, 0x62, 0xC4);
-        public static readonly Color AccentTint = Color.FromArgb(0xE8, 0xF1, 0xFC);
-        public static readonly Color AccentTintHover = Color.FromArgb(0xDC, 0xEA, 0xFB);
-        public static readonly Color Fill = Color.FromArgb(0xE8, 0xE8, 0xED);
-        public static readonly Color FillHover = Color.FromArgb(0xDE, 0xDE, 0xE3);
-        public static readonly Color FillPressed = Color.FromArgb(0xD2, 0xD2, 0xD7);
+        // Apple 官网设计系统配色（apple/DESIGN.md）
+        public static readonly Color Canvas = Color.FromArgb(0xF5, 0xF5, 0xF7);          // canvas-parchment
+        public static readonly Color Card = Color.FromArgb(0xFF, 0xFF, 0xFF);            // canvas (pure white)
+        public static readonly Color Inset = Color.FromArgb(0xFA, 0xFA, 0xFC);           // surface-pearl
+        public static readonly Color DarkTile = Color.FromArgb(0x1D, 0x1D, 0x1F);        // near-black hero tile
+        public static readonly Color DarkTileAlt = Color.FromArgb(0x27, 0x27, 0x29);     // surface-tile-1
+        public static readonly Color BodyOnDark = Color.FromArgb(0xFF, 0xFF, 0xFF);      // body-on-dark
+        public static readonly Color BodyMutedOnDark = Color.FromArgb(0xCC, 0xCC, 0xCC); // body-muted
+        public static readonly Color SkyBlue = Color.FromArgb(0x29, 0x97, 0xFF);         // primary-on-dark
+        public static readonly Color Line = Color.FromArgb(0xE0, 0xE0, 0xE0);            // hairline
+        public static readonly Color Hairline = Color.FromArgb(0xF0, 0xF0, 0xF0);        // divider-soft
+        public static readonly Color LineStrong = Color.FromArgb(0xD2, 0xD2, 0xD7);      // surface-chip-translucent
+        public static readonly Color Ink = Color.FromArgb(0x1D, 0x1D, 0x1F);             // ink
+        public static readonly Color InkSoft = Color.FromArgb(0x33, 0x33, 0x33);         // ink-muted-80
+        public static readonly Color Muted = Color.FromArgb(0x6E, 0x6E, 0x73);           // secondary copy
+        public static readonly Color Caption = Color.FromArgb(0x7A, 0x7A, 0x7A);         // ink-muted-48
+        public static readonly Color Accent = Color.FromArgb(0x00, 0x66, 0xCC);          // primary (Action Blue)
+        public static readonly Color AccentHover = Color.FromArgb(0x00, 0x71, 0xE3);     // primary-focus
+        public static readonly Color AccentPressed = Color.FromArgb(0x00, 0x55, 0xB3);   // active Action Blue
+        public static readonly Color AccentTint = Color.FromArgb(0xF0, 0xF6, 0xFD);
+        public static readonly Color AccentTintHover = Color.FromArgb(0xE3, 0xEF, 0xFB);
+        public static readonly Color Fill = Color.FromArgb(0xFA, 0xFA, 0xFC);            // pearl capsule fill
+        public static readonly Color FillHover = Color.FromArgb(0xF0, 0xF0, 0xF5);
+        public static readonly Color FillPressed = Color.FromArgb(0xE5, 0xE5, 0xEA);
         public static readonly Color Green = Color.FromArgb(0x34, 0xC7, 0x59);
         public static readonly Color GreenText = Color.FromArgb(0x1E, 0x8E, 0x3E);
         public static readonly Color GreenTint = Color.FromArgb(0xE8, 0xF8, 0xEE);
@@ -46,7 +52,7 @@ namespace WxxyClient
         public static readonly Color RedText = Color.FromArgb(0xD7, 0x00, 0x15);
         public static readonly Color RedTint = Color.FromArgb(0xFF, 0xEC, 0xEB);
         public static readonly Color Gray = Color.FromArgb(0x86, 0x86, 0x8B);
-        public static readonly Color GrayTint = Color.FromArgb(0xE8, 0xE8, 0xED);
+        public static readonly Color GrayTint = Color.FromArgb(0xEE, 0xEE, 0xF2);
         public static readonly Color SwitchOff = Color.FromArgb(0xD2, 0xD2, 0xD7);
     }
 
@@ -117,39 +123,14 @@ namespace WxxyClient
             {
                 if (_loaded) return;
                 _loaded = true;
-                try
+                // Apple 官网采用无衬线字体（SF Pro Display / SF Pro Text）；
+                // Windows 优先使用系统无衬线字体（Segoe UI Variable / Microsoft YaHei UI），不再加载衬线字体文件。
+                _serif = null;
+                _serifBold = null;
+                if (!_exitHooked)
                 {
-                    string dir = FindFontsDir();
-                    if (dir == null) return;
-                    string regular = Path.Combine(dir, "Newsreader-Regular.ttf");
-                    string bold = Path.Combine(dir, "Newsreader-Bold.ttf");
-                    PrivateFontCollection pfc = new PrivateFontCollection();
-                    pfc.AddFontFile(regular);
-                    bool hasBold = File.Exists(bold);
-                    if (hasBold) pfc.AddFontFile(bold);
-                    FontFamily reg = FindFamily(pfc, "Newsreader", FontStyle.Regular);
-                    if (reg == null && pfc.Families.Length > 0) reg = pfc.Families[0];
-                    if (reg == null)
-                    {
-                        pfc.Dispose();
-                        return;
-                    }
-                    _private = pfc;
-                    _serif = reg;
-                    _serifBold = hasBold ? FindFamily(pfc, "Newsreader", FontStyle.Bold) : null;
-
-                    if (AddFontResourceEx(regular, FR_PRIVATE, IntPtr.Zero) > 0) _gdiFiles.Add(regular);
-                    if (hasBold && AddFontResourceEx(bold, FR_PRIVATE, IntPtr.Zero) > 0) _gdiFiles.Add(bold);
-                    if (!_exitHooked)
-                    {
-                        _exitHooked = true;
-                        AppDomain.CurrentDomain.ProcessExit += delegate { ReleaseAll(); };
-                    }
-                }
-                catch
-                {
-                    _serif = null;
-                    _serifBold = null;
+                    _exitHooked = true;
+                    AppDomain.CurrentDomain.ProcessExit += delegate { ReleaseAll(); };
                 }
             }
         }
@@ -289,6 +270,7 @@ namespace WxxyClient
             switch (_style)
             {
                 case ButtonStyle.Primary:
+                    // Apple button-primary：Action Blue (#0066cc) 胶囊 + 白字
                     if (_pressed) { back = Palette.AccentPressed; }
                     else if (_hover) { back = Palette.AccentHover; }
                     else { back = Palette.Accent; }
@@ -296,21 +278,23 @@ namespace WxxyClient
                     border = back;
                     break;
                 case ButtonStyle.Secondary:
-                    if (_pressed) { back = Color.FromArgb(0xCF, 0xE2, 0xF9); }
-                    else if (_hover) { back = Palette.AccentTintHover; }
-                    else { back = Palette.AccentTint; }
+                    // Apple button-secondary-pill：白底 + Action Blue 1px 描边 + 蓝字（经典 Learn more / Buy 组合）
+                    if (_pressed) { back = Palette.AccentTintHover; border = Palette.AccentPressed; }
+                    else if (_hover) { back = Palette.AccentTint; border = Palette.AccentHover; }
+                    else { back = Palette.Card; border = Palette.Accent; }
                     fore = Palette.Accent;
-                    border = back;
                     break;
                 case ButtonStyle.Tertiary:
-                    if (_pressed) { back = Palette.FillPressed; }
-                    else if (_hover) { back = Palette.FillHover; }
-                    else { back = Palette.Fill; }
-                    fore = Palette.Ink;
-                    border = back;
+                    // Apple button-pearl-capsule：珍珠白 #fafafc + 柔和灰描边 #e0e0e0 + #333333 文字
+                    if (_pressed) { back = Palette.FillPressed; border = Palette.LineStrong; }
+                    else if (_hover) { back = Palette.FillHover; border = Palette.LineStrong; }
+                    else { back = Palette.Fill; border = Palette.Line; }
+                    fore = Palette.InkSoft;
                     break;
                 default:
-                    if (_hover) { back = Palette.White; fore = Palette.Ink; border = Palette.White; }
+                    // Apple button-dark-utility：近黑 #1d1d1f + 白字
+                    if (_pressed) { back = Palette.DarkTileAlt; fore = Palette.White; border = Palette.DarkTileAlt; }
+                    else if (_hover) { back = Color.FromArgb(0x2E, 0x2E, 0x30); fore = Palette.White; border = back; }
                     else { back = Palette.Ink; fore = Palette.White; border = Palette.Ink; }
                     break;
             }
@@ -472,7 +456,8 @@ namespace WxxyClient
                 using (Graphics bg = Graphics.FromImage(bmp))
                 {
                     bg.SmoothingMode = SmoothingMode.AntiAlias;
-                    RectangleF rr = new RectangleF(0.5f, 0.5f, Width - 1.5f, Height - 1.5f);
+                    float shrink = (_pressed && Enabled) ? Math.Max(1f, 1.2f * s) : 0f;
+                    RectangleF rr = new RectangleF(0.5f + shrink, 0.5f + shrink, Width - 1.5f - shrink * 2f, Height - 1.5f - shrink * 2f);
                     using (GraphicsPath path = StatusPanel.RoundedRect(rr, rr.Height / 2f))
                     {
                         using (SolidBrush b = new SolidBrush(_curBack)) bg.FillPath(b, path);
@@ -725,8 +710,17 @@ namespace WxxyClient
             switch (state)
             {
                 case "Online":
-                    title = "已在线"; badge = "在线";
+                    title = "已在线"; badge = "校园网在线";
                     dot = Palette.Green; badgeBack = Palette.GreenTint; badgeFore = Palette.GreenText; break;
+                case "External":
+                    title = "非校园网"; badge = st != null && st.TunBypassed ? "外网 / TUN已绕过" : "外网已通";
+                    dot = Palette.Green; badgeBack = Palette.GrayTint; badgeFore = Palette.Muted; break;
+                case "Ignored":
+                    title = "已忽略网络"; badge = "已忽略";
+                    dot = Palette.Gray; badgeBack = Palette.GrayTint; badgeFore = Palette.Muted; break;
+                case "Curfew":
+                    title = "夜间静默"; badge = "断网时段";
+                    dot = Palette.Amber; badgeBack = Palette.AmberTint; badgeFore = Palette.AmberText; break;
                 case "NeedLogin":
                     title = "需要登录"; badge = "待登录";
                     dot = Palette.Amber; badgeBack = Palette.AmberTint; badgeFore = Palette.AmberText; break;
@@ -845,12 +839,14 @@ namespace WxxyClient
             {
                 g.SmoothingMode = SmoothingMode.AntiAlias;
                 g.TextRenderingHint = TextRenderingHint.ClearTypeGridFit;
-                g.Clear(Color.FromArgb(255, Palette.Card.R, Palette.Card.G, Palette.Card.B));
+                g.Clear(Palette.Canvas);
 
                 RectangleF card = new RectangleF(0.5f, 0.5f, Width - 1.5f, Height - 1.5f);
                 using (GraphicsPath path = RoundedRect(card, 18f * s))
+                using (SolidBrush cb = new SolidBrush(Palette.Card))
                 using (Pen p = new Pen(Palette.Line, 1f))
                 {
+                    g.FillPath(cb, path);
                     g.DrawPath(p, path);
                 }
 

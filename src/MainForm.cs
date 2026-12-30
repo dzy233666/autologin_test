@@ -31,18 +31,25 @@ namespace WxxyClient
         private Label _lblPassword;
         private Label _lblAutoStart;
         private Label _lblNotify;
+        private Label _lblWiredOnly;
+        private Label _lblQuiet;
+        private Label _lblIgnored;
         private Label _lblSaved;
 
         private ASelect _cmbOperator;
         private AInput _txtAccount;
         private AInput _txtPassword;
+        private AInput _txtIgnored;
         private FlatButton _btnShowPassword;
+        private FlatButton _btnIgnoreCurrent;
         private FlatButton _btnSave;
         private FlatButton _btnLogin;
         private FlatButton _btnPause;
         private FlatButton _btnSpeed;
         private FlatSwitch _swAutoStart;
         private FlatSwitch _swNotify;
+        private FlatSwitch _swWiredOnly;
+        private FlatSwitch _swQuiet;
 
         private Panel _cardLog;
         private Label _lblLogTitle;
@@ -116,7 +123,7 @@ namespace WxxyClient
             MaximizeBox = true;
             MinimizeBox = true;
             ClientSize = new Size(S(540), S(700));
-            BackColor = Color.Black;
+            BackColor = Palette.Canvas;
             Font = UIFont(10.5F, FontStyle.Regular);
             AutoScaleMode = AutoScaleMode.None;
             DoubleBuffered = true;
@@ -124,7 +131,7 @@ namespace WxxyClient
 
             _root = new BufferedTableLayoutPanel();
             _root.Dock = DockStyle.Fill;
-            _root.BackColor = Color.Black;
+            _root.BackColor = Palette.Canvas;
             _root.ColumnCount = 1;
             _root.RowCount = 4;
             _root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
@@ -144,31 +151,27 @@ namespace WxxyClient
             header.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
             header.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
             header.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-            header.BackColor = Color.Black;
+            header.BackColor = Palette.Canvas;
             _header = header;
-            header.Paint += Header_Paint;
             header.Margin = new Padding(S(4), 0, S(4), S(14));
 
             _lblHeaderTitle = CreateLabel("校园网助手", 18F, FontStyle.Bold, Palette.Ink);
-            _lblHeaderTitle.Visible = false;
             _lblHeaderTitle.Anchor = AnchorStyles.Left;
             _lblHeaderTitle.Margin = new Padding(0, 0, S(10), 0);
             header.Controls.Add(_lblHeaderTitle, 0, 0);
 
-            _lblHeaderHint = CreateLabel("关闭窗口会隐藏到托盘", 10F, FontStyle.Regular, Palette.Caption);
-            _lblHeaderHint.Visible = false;
+            _lblHeaderHint = CreateLabel("关闭窗口会隐藏到托盘", 9.5F, FontStyle.Regular, Palette.Caption);
             _lblHeaderHint.Anchor = AnchorStyles.Left;
             _lblHeaderHint.AutoEllipsis = true;
-            _lblHeaderHint.Margin = new Padding(0, S(4), S(8), 0);
+            _lblHeaderHint.Margin = new Padding(0, S(5), S(8), 0);
             header.Controls.Add(_lblHeaderHint, 1, 0);
 
-            _btnSpeed = CreateButton("一键测速", FlatButton.ButtonStyle.Secondary, 10F);
+            _btnSpeed = CreateButton("一键测速", FlatButton.ButtonStyle.Secondary, 9.75F);
             _btnSpeed.Size = new Size(S(96), S(32));
             _btnSpeed.Anchor = AnchorStyles.Right;
             _btnSpeed.Margin = new Padding(0);
             _btnSpeed.TabIndex = 11;
             _btnSpeed.Click += delegate { _app.ShowSpeedTest(); };
-            _btnSpeed.Resize += delegate { CardPanel.ApplyRoundRegion(_btnSpeed, Math.Max(1f, _btnSpeed.Height / 2f / Math.Max(0.1f, _scale))); };
             header.Controls.Add(_btnSpeed, 2, 0);
             _root.Controls.Add(header, 0, 0);
 
@@ -332,8 +335,43 @@ namespace WxxyClient
             switches.Controls.Add(_swNotify);
 
             _lblNotify = CreateLabel("登录通知", 10.5F, FontStyle.Regular, Palette.Ink);
-            _lblNotify.Margin = new Padding(0, S(4), 0, S(2));
+            _lblNotify.Margin = new Padding(0, S(4), S(22), S(2));
             switches.Controls.Add(_lblNotify);
+
+            _swWiredOnly = new FlatSwitch();
+            _swWiredOnly.Size = new Size(S(42), S(24));
+            _swWiredOnly.Margin = new Padding(0, S(2), S(6), S(2));
+            _swWiredOnly.TabIndex = 9;
+            switches.Controls.Add(_swWiredOnly);
+
+            _lblWiredOnly = CreateLabel("仅限有线", 10.5F, FontStyle.Regular, Palette.Ink);
+            _lblWiredOnly.Margin = new Padding(0, S(4), S(22), S(2));
+            switches.Controls.Add(_lblWiredOnly);
+
+            _swQuiet = new FlatSwitch();
+            _swQuiet.Size = new Size(S(42), S(24));
+            _swQuiet.Margin = new Padding(0, S(2), S(6), S(2));
+            _swQuiet.TabIndex = 10;
+            switches.Controls.Add(_swQuiet);
+
+            _lblQuiet = CreateLabel("夜间静默(23-6)", 10.5F, FontStyle.Regular, Palette.Ink);
+            _lblQuiet.Margin = new Padding(0, S(4), 0, S(2));
+            switches.Controls.Add(_lblQuiet);
+
+            _lblIgnored = CreateLabel("忽略网络（热点 / 家用 Wi-Fi，逗号分隔）", 10F, FontStyle.Regular, Palette.Muted);
+            _lblIgnored.Margin = new Padding(0, S(8), 0, S(4));
+
+            _txtIgnored = CreateInput();
+            _txtIgnored.PlaceholderText = "例如：iQOO, 1702, TP-LINK";
+            _txtIgnored.TabIndex = 11;
+            _txtIgnored.Dock = DockStyle.Fill;
+            _txtIgnored.Margin = new Padding(0, 0, S(8), S(4));
+
+            _btnIgnoreCurrent = CreateButton("忽略当前", FlatButton.ButtonStyle.Tertiary, 10F);
+            _btnIgnoreCurrent.Dock = DockStyle.Fill;
+            _btnIgnoreCurrent.Margin = new Padding(0, 0, 0, S(4));
+            _btnIgnoreCurrent.TabIndex = 12;
+            _btnIgnoreCurrent.Click += BtnIgnoreCurrent_Click;
 
             Panel divider = new Panel();
             divider.Height = Math.Max(1, S(1));
@@ -341,13 +379,20 @@ namespace WxxyClient
             divider.BackColor = Palette.Hairline;
             divider.Margin = new Padding(0, S(2), 0, S(12));
             divider.TabStop = false;
-            _accountGrid.RowCount = 8;
+            _accountGrid.RowCount = 10;
+            _accountGrid.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            _accountGrid.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             _accountGrid.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             _accountGrid.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             _accountGrid.Controls.Add(divider, 0, 6);
             _accountGrid.SetColumnSpan(divider, 4);
             _accountGrid.Controls.Add(switches, 0, 7);
             _accountGrid.SetColumnSpan(switches, 4);
+            _accountGrid.Controls.Add(_lblIgnored, 0, 8);
+            _accountGrid.SetColumnSpan(_lblIgnored, 4);
+            _accountGrid.Controls.Add(_txtIgnored, 0, 9);
+            _accountGrid.SetColumnSpan(_txtIgnored, 3);
+            _accountGrid.Controls.Add(_btnIgnoreCurrent, 3, 9);
 
             _cardAccount.Controls.Add(_accountGrid);
             _root.Controls.Add(_cardAccount, 0, 2);
@@ -482,29 +527,29 @@ namespace WxxyClient
 
         private void StyleSelect(ASelect sel)
         {
-            sel.Radius = 10;
-            sel.DropDownRadius = 10;
+            sel.Radius = 11;
+            sel.DropDownRadius = 11;
             sel.BorderWidth = 1f;
             sel.BorderColor = Palette.LineStrong;
             sel.BorderHover = Palette.Muted;
-            sel.BorderActive = Palette.Ink;
+            sel.BorderActive = Palette.AccentHover;
             sel.BackColor = Palette.White;
             sel.ForeColor = Palette.Ink;
-            sel.Font = UIFont(10.75F, FontStyle.Regular);
+            sel.Font = UIFont(10.5F, FontStyle.Regular);
         }
 
         private AInput CreateInput()
         {
             AInput input = new AInput();
-            input.Radius = 10;
+            input.Radius = 11;
             input.BorderWidth = 1f;
             input.BorderColor = Palette.LineStrong;
             input.BorderHover = Palette.Muted;
-            input.BorderActive = Palette.Ink;
+            input.BorderActive = Palette.AccentHover;
             input.BackColor = Palette.White;
             input.ForeColor = Palette.Ink;
-            input.PlaceholderColor = Palette.Gray;
-            input.Font = UIFont(10.75F, FontStyle.Regular);
+            input.PlaceholderColor = Palette.Caption;
+            input.Font = UIFont(10.5F, FontStyle.Regular);
             input.Height = S(38);
             return input;
         }
@@ -555,27 +600,22 @@ namespace WxxyClient
             try
             {
                 int build = Environment.OSVersion.Version.Build;
-                if (build >= 22621)
+                if (build >= 22000)
                 {
                     int dark = 0;
                     DwmSetWindowAttribute(Handle, 20, ref dark, sizeof(int));
-                    int corner = 2;
+                    int corner = 2; // DWMWCP_ROUND
                     DwmSetWindowAttribute(Handle, 33, ref corner, sizeof(int));
-                    int backdrop = 3; // DWMSBT_TRANSIENTWINDOW acrylic
-                    DwmSetWindowAttribute(Handle, 38, ref backdrop, sizeof(int));
+                    // 标题栏与 Apple Parchment (#F5F5F7) 无缝融合（COLORREF 为 BGR）
+                    int captionColor = (Palette.Canvas.B << 16) | (Palette.Canvas.G << 8) | Palette.Canvas.R;
+                    DwmSetWindowAttribute(Handle, 35, ref captionColor, sizeof(int));
+                    int textColor = (Palette.Ink.B << 16) | (Palette.Ink.G << 8) | Palette.Ink.R;
+                    DwmSetWindowAttribute(Handle, 36, ref textColor, sizeof(int));
                 }
-                MARGINS margins = new MARGINS();
-                margins.cxLeftWidth = -1;
-                margins.cxRightWidth = -1;
-                margins.cyTopHeight = -1;
-                margins.cyBottomHeight = -1;
-                DwmExtendFrameIntoClientArea(Handle, ref margins);
-                _glassApplied = true;
             }
-            catch
-            {
-                _glassApplied = false;
-            }
+            catch { }
+            _glassApplied = false;
+            BackColor = Palette.Canvas;
         }
 
         protected override void OnHandleCreated(EventArgs e)
@@ -613,7 +653,7 @@ namespace WxxyClient
         {
             int frameW = Width - ClientSize.Width;
             int frameH = Height - ClientSize.Height;
-            MinimumSize = new Size(S(460) + frameW, S(560) + frameH);
+            MinimumSize = new Size(S(480) + frameW, S(640) + frameH);
         }
 
         [DllImport("user32.dll")]
@@ -683,9 +723,12 @@ namespace WxxyClient
             _cmbOperator.Height = S(38);
             _txtAccount.Height = S(38);
             _txtPassword.Height = S(38);
+            if (_txtIgnored != null) _txtIgnored.Height = S(36);
             _btnSave.Height = S(36);
             _swAutoStart.Size = new Size(S(42), S(24));
             _swNotify.Size = new Size(S(42), S(24));
+            if (_swWiredOnly != null) _swWiredOnly.Size = new Size(S(42), S(24));
+            if (_swQuiet != null) _swQuiet.Size = new Size(S(42), S(24));
             _accountGrid.ColumnStyles[1].Width = S(10);
             _accountGrid.ColumnStyles[3].Width = S(84);
             ApplyMinimumSize();
@@ -731,7 +774,6 @@ namespace WxxyClient
             base.OnShown(e);
             FitAccountCard();
             FitWindowToWorkingArea();
-            CardPanel.ApplyRoundRegion(_btnSpeed, Math.Max(8f, _btnSpeed.Height / (2f * Math.Max(0.1f, _scale))));
             if (_header != null) _header.Invalidate();
             if (_logPaint != null) _logPaint.Invalidate();
         }
@@ -1032,10 +1074,54 @@ namespace WxxyClient
             _suppressNotify = true;
             _swNotify.Checked = cfg.Notify == true;
             _suppressNotify = false;
+            _swWiredOnly.Checked = cfg.WiredOnly == true;
+            _swQuiet.Checked = cfg.QuietHoursEnabled == true;
+            _txtIgnored.Text = cfg.IgnoredNetworks != null ? string.Join(", ", cfg.IgnoredNetworks.ToArray()) : "";
             _suppressAutoStart = true;
             _swAutoStart.Checked = _app.AutoStartEnabled;
             _suppressAutoStart = false;
             UpdatePasswordHint();
+        }
+
+        private void BtnIgnoreCurrent_Click(object sender, EventArgs e)
+        {
+            MonitorStatus st = _app.Status;
+            string name = st != null ? (st.NetworkName ?? "").Trim() : "";
+            if (string.IsNullOrEmpty(name))
+            {
+                MessageBox.Show(this, "当前未检测到可识别的网络名称。", "校园网助手", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+            System.Collections.Generic.List<string> list = AppConfig.ParseIgnoredList(_txtIgnored.Text);
+            bool alreadyIgnored = _app.Config.IsIgnoredNetwork(name);
+            if (alreadyIgnored)
+            {
+                list.RemoveAll(delegate(string x)
+                {
+                    return !string.IsNullOrEmpty(x) && name.IndexOf(x, StringComparison.OrdinalIgnoreCase) >= 0;
+                });
+            }
+            else
+            {
+                bool exists = false;
+                for (int i = 0; i < list.Count; i++)
+                {
+                    if (string.Equals(list[i], name, StringComparison.OrdinalIgnoreCase)) { exists = true; break; }
+                }
+                if (!exists) list.Add(name);
+            }
+            _txtIgnored.Text = string.Join(", ", list.ToArray());
+
+            AppConfig cfg = _app.Config.Copy();
+            cfg.IgnoredNetworks = list;
+            string err;
+            if (_app.ApplyConfig(cfg, out err))
+            {
+                UpdateStatus(_app.Status, _app.Paused);
+                ShowSavedFeedback(alreadyIgnored ? ("已取消忽略 " + name) : ("已忽略 " + name));
+            }
+            else
+                MessageBox.Show(this, "保存失败：" + err, "校园网助手", MessageBoxButtons.OK, MessageBoxIcon.Error);
         }
 
         private void UpdatePasswordHint()
@@ -1061,6 +1147,10 @@ namespace WxxyClient
             cfg.AccountId = account;
             cfg.OperatorSuffix = OperatorSuffixes[idx];
             cfg.Notify = _swNotify.Checked;
+            cfg.WiredOnly = _swWiredOnly.Checked;
+            if (_swWiredOnly.Checked) cfg.AutoConnectWifi = false;
+            cfg.QuietHoursEnabled = _swQuiet.Checked;
+            cfg.IgnoredNetworks = AppConfig.ParseIgnoredList(_txtIgnored.Text);
 
             string typed = _txtPassword.Text;
             if (!string.IsNullOrEmpty(typed))
@@ -1126,6 +1216,13 @@ namespace WxxyClient
             _statusPanel.SetStatus(st, paused);
             string pauseText = paused ? "恢复自动登录" : "暂停自动登录";
             if (_btnPause.Text != pauseText) _btnPause.Text = pauseText;
+            if (_btnIgnoreCurrent != null)
+            {
+                string net = st != null ? (st.NetworkName ?? "").Trim() : "";
+                bool isIgn = !string.IsNullOrEmpty(net) && _app.Config.IsIgnoredNetwork(net);
+                string ignLabel = isIgn ? "取消忽略" : "忽略当前";
+                if (_btnIgnoreCurrent.Text != ignLabel) _btnIgnoreCurrent.Text = ignLabel;
+            }
         }
 
         public void SetAutoStartChecked(bool value)
@@ -1168,8 +1265,11 @@ namespace WxxyClient
                 line.IndexOf("失败", StringComparison.Ordinal) >= 0 || line.IndexOf("异常", StringComparison.Ordinal) >= 0)
                 return Palette.RedText;
             if (line.IndexOf("NeedLogin", StringComparison.Ordinal) >= 0 || line.IndexOf("Idle", StringComparison.Ordinal) >= 0 ||
+                line.IndexOf("Curfew", StringComparison.Ordinal) >= 0 || line.IndexOf("静默", StringComparison.Ordinal) >= 0 ||
                 line.IndexOf("代理", StringComparison.Ordinal) >= 0)
                 return Palette.AmberText;
+            if (line.IndexOf("External", StringComparison.Ordinal) >= 0 || line.IndexOf("Ignored", StringComparison.Ordinal) >= 0)
+                return Palette.Muted;
             if (line.IndexOf("[LOGIN]", StringComparison.Ordinal) >= 0 || line.IndexOf("Online", StringComparison.Ordinal) >= 0 ||
                 line.IndexOf("成功", StringComparison.Ordinal) >= 0)
                 return Palette.GreenText;
@@ -1279,24 +1379,11 @@ namespace WxxyClient
 
     internal class CardPanel : Panel
     {
-        private int _regionW, _regionH;
-        private float _dpiScale = 1f;
-
         public CardPanel()
         {
             SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint |
                      ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
-            BackColor = Color.Black;
-            Resize += delegate { UpdateRegion(); };
-        }
-
-        private void UpdateRegion()
-        {
-            if (Width <= 2 || Height <= 2) return;
-            if (_regionW == Width && _regionH == Height) return;
-            _regionW = Width;
-            _regionH = Height;
-            ApplyRoundRegion(this, 18f, _dpiScale);
+            BackColor = Palette.Canvas;
         }
 
         internal static void ApplyRoundRegion(Control c, float radiusLogical)
@@ -1328,18 +1415,12 @@ namespace WxxyClient
             Graphics g = e.Graphics;
             float s = g.DpiX / 96f;
             if (s <= 0f) s = 1f;
-            if (Math.Abs(_dpiScale - s) > 0.001f)
-            {
-                _dpiScale = s;
-                _regionW = -1;
-                UpdateRegion();
-            }
             g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
-            g.Clear(Color.Black);
+            g.Clear(Palette.Canvas);
             RectangleF r = new RectangleF(0.5f, 0.5f, Width - 1.5f, Height - 1.5f);
             using (System.Drawing.Drawing2D.GraphicsPath path = StatusPanel.RoundedRect(r, 18f * s))
             using (SolidBrush b = new SolidBrush(Palette.Card))
-            using (Pen p = new Pen(Palette.Line, Math.Max(1f, s)))
+            using (Pen p = new Pen(Palette.Line, 1f))
             {
                 g.FillPath(b, path);
                 g.DrawPath(p, path);

@@ -347,20 +347,28 @@ namespace WxxyClient
         protected override void OnPaint(PaintEventArgs e)
         {
             Graphics g = e.Graphics;
-            float s = g.DpiX / 96f;
-            if (s <= 0f) s = 1f;
-            int bw = Math.Max(2, (int)Math.Round(2f * s));
-            using (SolidBrush b = new SolidBrush(Palette.Black)) g.FillRectangle(b, ClientRectangle);
-            if (Width > bw * 2 && Height > bw * 2)
+            g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+            g.Clear(Parent != null ? Parent.BackColor : Palette.Canvas);
+            if (Width <= 2 || Height <= 2) return;
+
+            RectangleF track = new RectangleF(0.5f, 0.5f, Width - 1.5f, Height - 1.5f);
+            float radius = track.Height / 2f;
+            using (System.Drawing.Drawing2D.GraphicsPath path = StatusPanel.RoundedRect(track, radius))
+            using (SolidBrush b = new SolidBrush(Palette.GrayTint))
             {
-                using (SolidBrush b = new SolidBrush(Palette.White))
-                    g.FillRectangle(b, bw, bw, Width - bw * 2, Height - bw * 2);
-                int innerW = Width - bw * 2;
-                int fillW = (int)Math.Round(innerW * _value);
-                if (fillW > 0)
+                g.FillPath(b, path);
+            }
+
+            float fillW = (float)(track.Width * _value);
+            if (fillW > 1f)
+            {
+                float w = Math.Max(track.Height, fillW);
+                if (w > track.Width) w = track.Width;
+                RectangleF fill = new RectangleF(track.X, track.Y, w, track.Height);
+                using (System.Drawing.Drawing2D.GraphicsPath path = StatusPanel.RoundedRect(fill, radius))
+                using (SolidBrush b = new SolidBrush(Palette.Accent))
                 {
-                    using (SolidBrush b = new SolidBrush(Palette.Mint))
-                        g.FillRectangle(b, bw, bw, fillW, Height - bw * 2);
+                    g.FillPath(b, path);
                 }
             }
         }

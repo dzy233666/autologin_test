@@ -105,8 +105,8 @@ namespace WxxyClient
 
             Color dot;
             if (paused) dot = Palette.Gray;
-            else if (state == "Online") dot = Palette.Green;
-            else if (state == "NeedLogin" || state == "LoggingIn") dot = Palette.Amber;
+            else if (state == "Online" || state == "External") dot = Palette.Green;
+            else if (state == "NeedLogin" || state == "LoggingIn" || state == "Curfew") dot = Palette.Amber;
             else if (state == "Error") dot = Palette.Red;
             else dot = Palette.Gray;
 
@@ -114,6 +114,13 @@ namespace WxxyClient
             _entries.Add(new Entry { IsSeparator = true });
             _entries.Add(new Entry { Text = "打开设置", Bold = true, Action = delegate { _app.ShowSettings(); } });
             _entries.Add(new Entry { Text = "立即登录", Action = delegate { _app.RequestLogin(); } });
+            string curNet = st != null ? (st.NetworkName ?? "").Trim() : "";
+            if (!string.IsNullOrEmpty(curNet) && (state == "External" || state == "Ignored" || state == "Idle"))
+            {
+                bool isIgn = _app.Config.IsIgnoredNetwork(curNet);
+                string ignText = isIgn ? ("取消忽略「" + curNet + "」") : ("忽略当前网络「" + curNet + "」");
+                _entries.Add(new Entry { Text = ignText, Action = delegate { _app.ToggleIgnoreCurrentNetwork(); } });
+            }
             _entries.Add(new Entry { Text = "一键测速", Action = delegate { _app.ShowSpeedTest(); } });
             _entries.Add(new Entry { Text = paused ? "恢复自动登录" : "暂停自动登录", Action = delegate { _app.SetPaused(!_app.Paused); } });
             _entries.Add(new Entry { IsSeparator = true });
@@ -363,9 +370,11 @@ namespace WxxyClient
                 }
                 if (i == active)
                 {
-                    DrawPill(g, en.Bounds, en.Danger ? Color.FromArgb(46, 255, 59, 48) : Color.FromArgb(34, 40, 80, 140));
+                    DrawPill(g, en.Bounds, en.Danger ? Color.FromArgb(40, 255, 59, 48) : Color.FromArgb(26, 0, 102, 204));
                 }
-                Color fore = en.Danger && i == active ? Palette.RedText : Palette.Ink;
+                Color fore = i == active
+                    ? (en.Danger ? Palette.RedText : Palette.Accent)
+                    : Palette.Ink;
                 Rectangle textRect = new Rectangle(S(18), en.Bounds.Y, en.Bounds.Width - S(18) - S(36), en.Bounds.Height);
                 DrawGlassText(g, en.Text, en.Bold ? _fontBold : _font, fore, textRect,
                     TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine |

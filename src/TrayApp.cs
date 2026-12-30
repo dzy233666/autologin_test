@@ -290,6 +290,31 @@ namespace WxxyClient
             }
         }
 
+        public bool ToggleIgnoreCurrentNetwork()
+        {
+            MonitorStatus st = Status;
+            string name = st != null ? (st.NetworkName ?? "").Trim() : "";
+            if (string.IsNullOrEmpty(name)) return false;
+            AppConfig cfg = _cfg.Copy();
+            bool wasIgnored = cfg.IsIgnoredNetwork(name);
+            if (wasIgnored)
+            {
+                cfg.IgnoredNetworks.RemoveAll(delegate(string x)
+                {
+                    return !string.IsNullOrEmpty(x) && name.IndexOf(x, StringComparison.OrdinalIgnoreCase) >= 0;
+                });
+                _log.Write("APP", "已取消忽略网络：" + name);
+            }
+            else
+            {
+                if (!cfg.IgnoredNetworks.Exists(delegate(string x) { return string.Equals(x, name, StringComparison.OrdinalIgnoreCase); }))
+                    cfg.IgnoredNetworks.Add(name);
+                _log.Write("APP", "已忽略网络：" + name);
+            }
+            string err;
+            return ApplyConfig(cfg, out err);
+        }
+
         public void ClearLogView()
         {
             _log.ClearView();
@@ -375,7 +400,10 @@ namespace WxxyClient
         {
             switch (state)
             {
-                case "Online": return "已在线";
+                case "Online": return "校园网已在线";
+                case "External": return "非校园网 · 已联网";
+                case "Ignored": return "已忽略网络";
+                case "Curfew": return "夜间断网静默";
                 case "Idle": return "未接入校园网";
                 case "NeedLogin": return "需要登录";
                 case "LoggingIn": return "登录中";
@@ -407,8 +435,10 @@ namespace WxxyClient
                 switch (st.State)
                 {
                     case "Online": icon = _iconOnline; break;
+                    case "External": icon = _iconOnline; break;
                     case "NeedLogin":
                     case "LoggingIn": icon = _iconBusy; break;
+                    case "Curfew":
                     case "Paused": icon = _iconPaused; break;
                     case "Error": icon = _iconError; break;
                     default: icon = _iconIdle; break;

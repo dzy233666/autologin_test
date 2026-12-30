@@ -70,81 +70,83 @@ namespace WxxyClient
             ShowInTaskbar = false;
             StartPosition = FormStartPosition.CenterParent;
             AutoScaleMode = AutoScaleMode.None;
-            BackColor = Palette.White;
-            Font = UIFont(12.75F, FontStyle.Regular);
-            ClientSize = new Size(S(560), S(400));
+            BackColor = Palette.Canvas;
+            Font = UIFont(11.5F, FontStyle.Regular);
+            ClientSize = new Size(S(560), S(396));
             KeyPreview = true;
             try { Icon = AppIcon.GetAppIcon(); } catch { }
 
-            _lblTitle = CreateAutoLabel("一键测速", 19F, FontStyle.Bold, Palette.Black, Palette.White);
+            _lblTitle = CreateAutoLabel("一键测速", 18F, FontStyle.Bold, Palette.Ink, Palette.Canvas);
             Controls.Add(_lblTitle);
-            _lblTitle.Location = new Point(S(28), S(18));
+            _lblTitle.Location = new Point(S(28), S(20));
 
-            _lblHint = CreateAutoLabel("下载测速 · 最多 5 秒 / 80 MB", 12.25F, FontStyle.Regular, Palette.Black, Palette.White);
+            _lblHint = CreateAutoLabel("下载测速 · 最多 5 秒 / 80 MB", 10F, FontStyle.Regular, Palette.Muted, Palette.Canvas);
             Controls.Add(_lblHint);
             _lblHint.Location = new Point(S(560 - 28) - _lblHint.Width,
-                S(18) + Math.Max(0, (_lblTitle.Height - _lblHint.Height) / 2));
+                S(20) + Math.Max(0, (_lblTitle.Height - _lblHint.Height) / 2));
 
+            // Apple 官网标志性深色产品卡片（#1d1d1f，18px 圆角，白字 + Sky Link Blue #2997ff）
             _panelResult = new APanel();
-            _panelResult.Location = new Point(S(28), S(60));
-            _panelResult.Size = new Size(S(504), S(166));
-            _panelResult.Back = Palette.Mint;
-            _panelResult.Radius = 0;
+            _panelResult.Location = new Point(S(28), S(66));
+            _panelResult.Size = new Size(S(504), S(168));
+            _panelResult.Back = Palette.DarkTile;
+            _panelResult.BackColor = Palette.Canvas;
+            _panelResult.Radius = 18;
             _panelResult.Shadow = 0;
             _panelResult.BorderWidth = 0;
             Controls.Add(_panelResult);
 
-            _lblCaption = CreateAutoLabel("下载速度", 12.75F, FontStyle.Bold, Palette.Black, Palette.Mint);
-            _lblCaption.Location = new Point(S(24), S(16));
+            _lblCaption = CreateAutoLabel("下载速度", 10.5F, FontStyle.Regular, Palette.BodyMutedOnDark, Palette.DarkTile);
+            _lblCaption.Location = new Point(S(24), S(18));
             _panelResult.Controls.Add(_lblCaption);
 
-            _lblSpeed = CreateAutoLabel("—", 42F, FontStyle.Bold, Palette.Black, Palette.Mint);
-            _lblSpeed.Location = new Point(S(24), S(34));
+            _lblSpeed = CreateAutoLabel("—", 38F, FontStyle.Bold, Palette.BodyOnDark, Palette.DarkTile);
+            _lblSpeed.Location = new Point(S(22), S(40));
             _panelResult.Controls.Add(_lblSpeed);
 
-            _lblUnit = CreateAutoLabel("Mbps", 15F, FontStyle.Bold, Palette.Black, Palette.Mint);
+            _lblUnit = CreateAutoLabel("Mbps", 13.5F, FontStyle.Bold, Palette.SkyBlue, Palette.DarkTile);
             _panelResult.Controls.Add(_lblUnit);
 
-            _lblSub = CreateAutoLabel("≈ — MB/s", 13.25F, FontStyle.Bold, Palette.Black, Palette.Mint);
-            _lblSub.Location = new Point(S(26), S(122));
+            _lblSub = CreateAutoLabel("≈ — MB/s", 11.5F, FontStyle.Regular, Palette.BodyMutedOnDark, Palette.DarkTile);
+            _lblSub.Location = new Point(S(24), S(124));
             _panelResult.Controls.Add(_lblSub);
 
-            _lblInfo1 = CreateAutoLabel("节点  —", 11.75F, FontStyle.Regular, Palette.Black, Palette.Mint);
-            _lblInfo1.Location = new Point(S(306), S(34));
+            _lblInfo1 = CreateAutoLabel("节点  —", 10.5F, FontStyle.Regular, Palette.BodyOnDark, Palette.DarkTile);
+            _lblInfo1.Location = new Point(S(310), S(38));
             _panelResult.Controls.Add(_lblInfo1);
 
-            _lblInfo2 = CreateAutoLabel("延迟  —", 11.75F, FontStyle.Regular, Palette.Black, Palette.Mint);
-            _lblInfo2.Location = new Point(S(306), S(70));
+            _lblInfo2 = CreateAutoLabel("延迟  —", 10.5F, FontStyle.Regular, Palette.BodyMutedOnDark, Palette.DarkTile);
+            _lblInfo2.Location = new Point(S(310), S(74));
             _panelResult.Controls.Add(_lblInfo2);
 
-            _lblInfo3 = CreateAutoLabel("已用  0.0 MB", 11.75F, FontStyle.Regular, Palette.Black, Palette.Mint);
-            _lblInfo3.Location = new Point(S(306), S(106));
+            _lblInfo3 = CreateAutoLabel("已用  0.0 MB", 10.5F, FontStyle.Regular, Palette.BodyMutedOnDark, Palette.DarkTile);
+            _lblInfo3.Location = new Point(S(310), S(110));
             _panelResult.Controls.Add(_lblInfo3);
 
             _progress = new FlatProgressBar();
-            _progress.Location = new Point(S(28), S(240));
-            _progress.Size = new Size(S(504), S(12));
+            _progress.Location = new Point(S(28), S(250));
+            _progress.Size = new Size(S(504), S(8));
             Controls.Add(_progress);
 
-            _lblStatus = CreateAutoLabel("准备测速…", 12.25F, FontStyle.Regular, Palette.Black, Palette.White);
-            _lblStatus.Location = new Point(S(28), S(260));
+            _lblStatus = CreateAutoLabel("准备测速…", 10.5F, FontStyle.Regular, Palette.Muted, Palette.Canvas);
+            _lblStatus.Location = new Point(S(28), S(268));
             Controls.Add(_lblStatus);
 
             _btnTest = new FlatButton();
             _btnTest.Style = FlatButton.ButtonStyle.Primary;
             _btnTest.Text = "开始测速";
-            _btnTest.Font = UIFont(13.25F, FontStyle.Bold);
-            _btnTest.Location = new Point(S(254), S(316));
-            _btnTest.Size = new Size(S(156), S(46));
+            _btnTest.Font = UIFont(11F, FontStyle.Regular);
+            _btnTest.Location = new Point(S(268), S(320));
+            _btnTest.Size = new Size(S(144), S(42));
             _btnTest.Click += BtnTest_Click;
             Controls.Add(_btnTest);
 
             _btnClose = new FlatButton();
             _btnClose.Style = FlatButton.ButtonStyle.Secondary;
             _btnClose.Text = "关闭";
-            _btnClose.Font = UIFont(13.25F, FontStyle.Bold);
-            _btnClose.Location = new Point(S(422), S(316));
-            _btnClose.Size = new Size(S(110), S(46));
+            _btnClose.Font = UIFont(11F, FontStyle.Regular);
+            _btnClose.Location = new Point(S(424), S(320));
+            _btnClose.Size = new Size(S(108), S(42));
             _btnClose.Click += BtnClose_Click;
             Controls.Add(_btnClose);
 
@@ -166,6 +168,29 @@ namespace WxxyClient
             l.BackColor = back;
             l.TextAlign = ContentAlignment.MiddleLeft;
             return l;
+        }
+
+        [System.Runtime.InteropServices.DllImport("dwmapi.dll")]
+        private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int attrValue, int attrSize);
+
+        protected override void OnHandleCreated(EventArgs e)
+        {
+            base.OnHandleCreated(e);
+            try
+            {
+                if (Environment.OSVersion.Version.Build >= 22000)
+                {
+                    int dark = 0;
+                    DwmSetWindowAttribute(Handle, 20, ref dark, sizeof(int));
+                    int corner = 2;
+                    DwmSetWindowAttribute(Handle, 33, ref corner, sizeof(int));
+                    int captionColor = (Palette.Canvas.B << 16) | (Palette.Canvas.G << 8) | Palette.Canvas.R;
+                    DwmSetWindowAttribute(Handle, 35, ref captionColor, sizeof(int));
+                    int textColor = (Palette.Ink.B << 16) | (Palette.Ink.G << 8) | Palette.Ink.R;
+                    DwmSetWindowAttribute(Handle, 36, ref textColor, sizeof(int));
+                }
+            }
+            catch { }
         }
 
         protected override void OnShown(EventArgs e)
